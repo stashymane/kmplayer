@@ -1,0 +1,29 @@
+[versions]
+jvm = "25"
+jvm-target = "17"
+
+mavenPublish = "0.37.0"
+dokka = "2.3.0"
+
+standard = "20261118.603dbbe-SNAPSHOT"
+
+jlayer = "1.0.1"
+media3 = "1.11.1"
+startup = "1.2.0"
+
+[libraries]
+standard-coroutineUtil = { module = "dev.stashy.standard:coroutine-util", version.ref = "standard" }
+standard-navigation = { module = "dev.stashy.standard:navigation", version.ref = "standard" }
+standard-uiResponsive = { module = "dev.stashy.standard:ui-responsive", version.ref = "standard" }
+
+jlayer = { module = "javazoom:jlayer", version.ref = "jlayer" }
+
+media3-common = { module = "androidx.media3:media3-common", version.ref = "media3" }
+media3-datasource = { module = "androidx.media3:media3-datasource", version.ref = "media3" }
+media3-exoplayer = { module = "androidx.media3:media3-exoplayer", version.ref = "media3" }
+
+startup-runtime = { module = "androidx.startup:startup-runtime", version.ref = "startup" }
+
+[plugins]
+dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }
+mavenPublish = { id = "com.vanniktech.maven.publish", version.ref = "mavenPublish" }
