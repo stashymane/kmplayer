@@ -137,7 +137,7 @@ internal class Mp3Decoder(
             header[0] = first.toByte()
             if (readUpTo(pushback, header, 1, header.size) < header.size - 1) return pushback
             val frameLength = frameLength(header)
-            if (frameLength == null || frameLength <= header.size) {
+            if (frameLength == null || frameLength <= header.size || frameLength > MAX_FRAME_SIZE) {
                 // false sync: continue scanning from the byte after 0xFF
                 pushback.unread(header, 1, header.size - 1)
                 continue
@@ -214,7 +214,13 @@ internal class Mp3Decoder(
     }
 
     private companion object {
-        const val MAX_FRAME_SIZE = 2048
+        /**
+         * Largest possible MPEG audio frame, including padding: 144 * 160 kbps / 8 kHz
+         * (MPEG 2/2.5 Layer II/III) = 2880 bytes + padding. The resync pushback buffer must hold
+         * a whole candidate frame plus the lookahead bytes, or unread() throws
+         * "Push back buffer is full" on false syncs found after a byte-estimated seek.
+         */
+        const val MAX_FRAME_SIZE = 2881
 
         val MPEG1_LAYER1 = intArrayOf(32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448)
         val MPEG1_LAYER2 = intArrayOf(32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384)

@@ -67,6 +67,10 @@ internal class JvmAudioEngine(
     private var softwareGain = false
     private var bytesWritten = 0L
 
+    /** Bumped whenever the writer is (re)started or playback intent changes, so a stale writer cannot report [EngineState.Ended]. */
+    @Volatile
+    private var generation = 0L
+
     /**
      * Pauses the writer explicitly: [SourceDataLine.isRunning] is unreliable for this (a line
      * with no queued data reports false even while playing).
@@ -124,6 +128,7 @@ internal class JvmAudioEngine(
             decoder = newDecoder
             line = newLine
             bytesWritten = 0L
+            paused = false
             position.value = Duration.ZERO
             duration.value = newDecoder.duration ?: file.duration
             state.value = EngineState.Buffering
@@ -133,11 +138,12 @@ internal class JvmAudioEngine(
     override fun play() {
         synchronized(sync) {
             val currentLine = line ?: return
-            if (state.value == EngineState.Playing) return
+            val writerActive = writerJob?.isActive == true
             paused = false
             currentLine.start()
-            // the writer may be waiting on [paused]; resume it instead of racing a new one
-            if (writerJob?.isActive != true) startWriterLocked()
+            // a paused writer is still active and just waits on [paused]; only start a new one
+            // when there is none (e.g. right after load()) — otherwise nothing is ever written
+            if (!writerActive) startWriterLocked()
             state.value = EngineState.Playing
         }
     }
@@ -150,10 +156,12 @@ internal class JvmAudioEngine(
 
     override fun stop() = synchronized(sync) {
         // keep the reference so the next load can join it before replacing the decoder
-        writerJob?.cancel()
-        paused = false
+        generation++
+        // unblock any in-flight write() before cancelling, so the writer can observe cancellation
         line?.stop()
         line?.flush()
+        writerJob?.cancel()
+        paused = false
         bytesWritten = 0L
         position.value = Duration.ZERO
         state.value = EngineState.Idle
@@ -163,18 +171,20 @@ internal class JvmAudioEngine(
         withContext(Dispatchers.IO) {
             val currentDecoder = decoder ?: return@withContext
             val currentLine = line ?: return@withContext
-            val playing = state.value == EngineState.Playing
-            stopWriterAndJoin()
-            // discard audio buffered before the seek, otherwise it keeps playing after the jump
+            val shouldPlay = !paused
             currentLine.stop()
             currentLine.flush()
+            stopWriterAndJoin()
             val actual = currentDecoder.seekTo(position)
             bytesWritten = durationToBytes(actual, currentDecoder.format)
             this@JvmAudioEngine.position.value = actual
-            if (playing) {
+            if (shouldPlay) {
                 paused = false
                 currentLine.start()
                 startWriterLocked()
+                state.value = EngineState.Playing
+            } else {
+                state.value = EngineState.Paused
             }
         }
     }
@@ -190,6 +200,7 @@ internal class JvmAudioEngine(
      */
     private suspend fun stopWriterAndJoin() {
         val writer = writerJob ?: return
+        generation++
         writer.cancel()
         writer.join()
         writerJob = null
@@ -200,6 +211,7 @@ internal class JvmAudioEngine(
         val currentDecoder = decoder ?: return
         val currentLine = line ?: return
         val format = currentDecoder.format
+        val currentGeneration = ++generation
         writerJob = scope.launch {
             val buffer = ByteArray(16 * 1024)
             var pending: ByteArray? = null
@@ -238,11 +250,11 @@ internal class JvmAudioEngine(
                     }
                 }
                 currentLine.drain()
-                state.value = EngineState.Ended
+                if (generation == currentGeneration) state.value = EngineState.Ended
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                state.value = EngineState.Error(e)
+                if (generation == currentGeneration) state.value = EngineState.Error(e)
             }
         }
     }

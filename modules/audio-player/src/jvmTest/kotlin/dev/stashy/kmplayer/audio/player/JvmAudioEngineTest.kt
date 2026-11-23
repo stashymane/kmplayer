@@ -9,7 +9,9 @@ import dev.stashy.kmplayer.audio.core.track.SegmentedAudioTrack
 import dev.stashy.kmplayer.audio.core.track.StreamingAudioTrack
 import dev.stashy.kmplayer.audio.player.internal.EngineState
 import dev.stashy.kmplayer.audio.player.internal.JvmAudioEngine
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import javax.sound.sampled.AudioFormat
@@ -181,6 +183,61 @@ class JvmAudioEngineTest {
         engine.release()
     }
 
+    /**
+     * Fast scratching emits overlapping seeks; none may leave playback stopped or the track reset.
+     * Regression: joining the writer before stopping the line could stall a seek until the UI gave
+     * up, which looked like playback stopping at 0:00.
+     */
+    @Test
+    fun concurrentSeeksDoNotStopPlayback() = runBlocking {
+        val line = FakeSourceDataLine()
+        val engine = engineWith(line)
+        val wav = synthesizeWav(sampleRate = 8000, durationMs = 2000)
+        engine.load(BufferedAudioTrack(wav))
+        engine.play()
+        withTimeout(5.seconds) { while (line.totalWritten == 0L) delay(10.milliseconds) }
+
+        coroutineScope {
+            repeat(40) { i ->
+                launch { engine.seekTo(((i * 137) % 2000).milliseconds) }
+            }
+        }
+
+        val state = engine.state.value
+        assertTrue(
+            state == EngineState.Playing || state == EngineState.Paused,
+            "playback stopped after concurrent seeks: $state",
+        )
+        assertTrue(engine.position.value > 0.milliseconds, "position was reset: ${engine.position.value}")
+        engine.release()
+    }
+
+    /**
+     * Regression: rapid back-and-forth seeks byte-estimate into the middle of frames; resync must
+     * survive the false syncs found there instead of failing playback ("Push back buffer is full").
+     */
+    @Test
+    fun rapidBackAndForthSeeksDoNotFailPlayback() = runBlocking {
+        val line = FakeSourceDataLine()
+        val engine = engineWith(line)
+        val bytes = javaClass.getResourceAsStream("/sample.mp3")!!.use { it.readBytes() }
+        engine.load(BufferedAudioTrack(bytes))
+        engine.play()
+        withTimeout(5.seconds) { while (line.totalWritten == 0L) delay(10.milliseconds) }
+
+        repeat(30) { i ->
+            val target = if (i % 2 == 0) ((i * 173) % 4000) else (4000 - (i * 211) % 3800)
+            engine.seekTo(target.milliseconds)
+            val state = engine.state.value
+            assertTrue(
+                state == EngineState.Playing || state == EngineState.Paused,
+                "seek $i to ${target}ms failed playback: $state",
+            )
+        }
+        assertTrue(engine.position.value > 0.milliseconds, "position was reset: ${engine.position.value}")
+        engine.release()
+    }
+
     @Test
     fun volumeViaGainControlWhenSupported() = runBlocking {
         val line = FakeSourceDataLine(withGainControl = true)
@@ -230,6 +287,42 @@ class JvmAudioEngineTest {
         engine.play()
         awaitState(engine) { it == EngineState.Ended }
         assertEquals((wav.size - 44).toLong(), line.totalWritten)
+        engine.release()
+    }
+
+    @Test
+    fun seekNearTheEndKeepsPlaying() = runBlocking {
+        val line = FakeSourceDataLine()
+        val engine = engineWith(line)
+        val wav = synthesizeWav(sampleRate = 8000, durationMs = 200)
+        engine.load(BufferedAudioTrack(wav))
+        engine.play()
+        withTimeout(5.seconds) { while (line.totalWritten == 0L) delay(10.milliseconds) }
+
+        // seek to just before the end, where a writer reaching EOF races the seek
+        engine.seekTo(190.milliseconds)
+        assertEquals(EngineState.Playing, engine.state.value)
+        // and the restarted writer must still reach the end on its own
+        awaitState(engine) { it == EngineState.Ended }
+        engine.release()
+    }
+
+    @Test
+    fun repeatedSeeksDuringPlaybackKeepPlaying() = runBlocking {
+        val line = FakeSourceDataLine()
+        val engine = engineWith(line)
+        engine.load(wavFile(durationMs = 2000))
+        engine.play()
+        withTimeout(5.seconds) { while (line.totalWritten == 0L) delay(10.milliseconds) }
+
+        repeat(10) { i ->
+            engine.seekTo(((i * 150) % 2000).milliseconds)
+            // a seek never ends playback; it may only be Playing or Paused
+            assertTrue(
+                engine.state.value == EngineState.Playing || engine.state.value == EngineState.Paused,
+                "state after seek $i: ${engine.state.value}",
+            )
+        }
         engine.release()
     }
 
