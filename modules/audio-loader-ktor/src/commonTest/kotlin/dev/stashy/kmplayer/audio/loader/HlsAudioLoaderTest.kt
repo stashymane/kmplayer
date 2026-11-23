@@ -1,7 +1,9 @@
 package dev.stashy.kmplayer.audio.loader
 
+import dev.stashy.kmplayer.audio.core.AudioLoader
 import dev.stashy.kmplayer.audio.core.data.AudioMimeType
 import dev.stashy.kmplayer.audio.core.data.AudioSource
+import dev.stashy.kmplayer.audio.core.stream.AudioStream
 import dev.stashy.kmplayer.audio.core.stream.readAllBytes
 import dev.stashy.kmplayer.audio.core.track.SegmentedAudioTrack
 import io.ktor.client.*
@@ -66,19 +68,44 @@ class HlsAudioLoaderTest {
     @Test
     fun mediaPlaylistBecomesSegmentedTrack() = runTest {
         val loader = clientWith(mediaPlaylist).asAudioLoader()
-        val track = assertIs<SegmentedAudioTrack>(loader.load(AudioSource("https://example.com/media/track.m3u8")))
+        val track = assertIs<SegmentedAudioTrack>(loader.load(AudioSource.of("https://example.com/media/track.m3u8")))
 
         assertEquals(AudioMimeType.MP3, track.mimeType)
         assertEquals(2.seconds, track.duration)
         assertEquals(
             listOf("https://example.com/media/seg0.mp3", "https://example.com/media/seg1.mp3"),
-            track.segments.map { it.uri },
+            track.segments.map { it.url.value },
         )
         assertEquals(4.0, track.byteRate) // 4 bytes per 1s segment
         assertTrue(track.supportsRanges)
 
         val bytes = track.openStream(0).use { it.readAllBytes() }
         assertEquals((segmentA + segmentB).toList(), bytes.toList())
+    }
+
+    @Test
+    fun segmentsDeriveTheirKeysFromTheSourceKey() = runTest {
+        val loader = clientWith(mediaPlaylist).asAudioLoader()
+        val source = AudioSource.of("https://example.com/media/track.m3u8?token=abc", "episode-42")
+
+        // the default load() uses this wrapper's open(), so each opened source's key is captured
+        val keys = mutableListOf<AudioSource.Key>()
+        val recording = object : AudioLoader {
+            override suspend fun open(source: AudioSource, offset: Long): AudioStream {
+                keys += source.key
+                return loader.open(source, offset)
+            }
+        }
+        assertIs<SegmentedAudioTrack>(recording.load(source)).openStream(0).use { it.readAllBytes() }
+
+        assertEquals(
+            listOf(
+                source.key, // the manifest itself
+                source.key.derived("https://example.com/media/seg0.mp3"),
+                source.key.derived("https://example.com/media/seg1.mp3"),
+            ),
+            keys,
+        )
     }
 
     @Test
@@ -89,17 +116,17 @@ class HlsAudioLoaderTest {
             variant.m3u8
         """.trimIndent()
         val loader = clientWith(master).asAudioLoader()
-        val track = assertIs<SegmentedAudioTrack>(loader.load(AudioSource("https://example.com/media/master.m3u8")))
+        val track = assertIs<SegmentedAudioTrack>(loader.load(AudioSource.of("https://example.com/media/master.m3u8")))
 
         assertEquals(2, track.segments.size)
         assertEquals(16000.0 / 8, track.byteRate) // AVERAGE-BANDWIDTH wins
-        assertEquals("https://example.com/media/seg0.mp3", track.segments.first().uri)
+        assertEquals("https://example.com/media/seg0.mp3", track.segments.first().url.value)
     }
 
     @Test
     fun seekingUsesSegmentMapping() = runTest {
         val loader = clientWith(mediaPlaylist).asAudioLoader()
-        val track = assertIs<SegmentedAudioTrack>(loader.load(AudioSource("https://example.com/media/track.m3u8")))
+        val track = assertIs<SegmentedAudioTrack>(loader.load(AudioSource.of("https://example.com/media/track.m3u8")))
 
         // byteRate 4 B/s: offset 6 is 2 bytes into the second segment
         val bytes = track.openStream(6).use { it.readAllBytes() }
@@ -116,8 +143,8 @@ class HlsAudioLoaderTest {
         """.trimIndent()
         val loader = clientWith(manifest).asAudioLoader()
         val track = assertIs<SegmentedAudioTrack>(
-            loader.load(AudioSource("https://example.com/media/track.m3u8?token=abc"))
+            loader.load(AudioSource.of("https://example.com/media/track.m3u8?token=abc"))
         )
-        assertEquals("https://example.com/media/seg0.mp3", track.segments.single().uri)
+        assertEquals("https://example.com/media/seg0.mp3", track.segments.single().url.value)
     }
 }

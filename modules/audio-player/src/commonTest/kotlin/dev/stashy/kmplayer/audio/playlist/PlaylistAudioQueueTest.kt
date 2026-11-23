@@ -11,7 +11,7 @@ import kotlin.test.*
 
 /** [PlaylistAudioQueue] behavior: navigation loads on demand, preload-ahead windows, source-keyed cache. */
 class PlaylistAudioQueueTest {
-    private fun url(n: Int) = AudioSource("https://example.com/$n.mp3")
+    private fun url(n: Int) = AudioSource.of("https://example.com/$n.mp3")
 
     private fun queueOf(
         scope: CoroutineScope,

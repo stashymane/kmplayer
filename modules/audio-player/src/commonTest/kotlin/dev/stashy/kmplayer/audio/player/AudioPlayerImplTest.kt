@@ -256,14 +256,14 @@ class AudioPlayerImplTest {
         // tracks are pre-loaded with a loader, then handed to the player
         val loader = object : AudioLoader {
             override suspend fun load(source: AudioSource): AudioTrack {
-                assertEquals("https://example.com/a.wav", source.uri)
+                assertEquals("https://example.com/a.wav", source.url.value)
                 return wavFile()
             }
 
             override suspend fun open(source: AudioSource, offset: Long): AudioStream =
                 ByteArrayAudioStream(wavFile().bytes, offset)
         }
-        val file = loader.load(AudioSource("https://example.com/a.wav"))
+        val file = loader.load(AudioSource.of("https://example.com/a.wav"))
         player.play(file)
         advanceUntilIdle()
         assertEquals(PlayerState.Playing, player.state.value)

@@ -16,19 +16,19 @@ class CompositeAudioLoaderTest {
     ) : AudioLoader {
         val opened = mutableListOf<String>()
 
-        override fun isSupported(source: AudioSource): Boolean = source.scheme in schemes
+        override fun isSupported(source: AudioSource): Boolean = source.url.scheme in schemes
 
         override suspend fun open(source: AudioSource, offset: Long): AudioStream {
-            opened += source.uri
-            return ByteArrayAudioStream(content.getValue(source.uri), offset)
+            opened += source.url.value
+            return ByteArrayAudioStream(content.getValue(source.url.value), offset)
         }
 
         override suspend fun metadata(source: AudioSource): AudioLoader.Metadata = AudioLoader.Metadata(
-            contentLength = content[source.uri]?.size?.toLong(),
+            contentLength = content[source.url.value]?.size?.toLong(),
             supportsRanges = true,
         )
 
-        override fun url(source: AudioSource): String? = "native://$name/${source.uri}"
+        override fun url(source: AudioSource): String? = "native://$name/${source.url.value}"
     }
 
     @Test
@@ -37,8 +37,8 @@ class CompositeAudioLoaderTest {
         val b = FakeLoader("b", setOf("bbb"), mapOf("bbb://x" to byteArrayOf(2)))
         val composite = AudioLoader(a, b)
 
-        assertTrue(composite.isSupported(AudioSource("bbb://x")))
-        val stream = composite.open(AudioSource("bbb://x"))
+        assertTrue(composite.isSupported(AudioSource.of("bbb://x")))
+        val stream = composite.open(AudioSource.of("bbb://x"))
         assertEquals(listOf<Byte>(2), stream.use { it.readAllBytes() }.toList())
         assertEquals(listOf("bbb://x"), b.opened)
         assertTrue(a.opened.isEmpty())
@@ -50,7 +50,7 @@ class CompositeAudioLoaderTest {
         val second = FakeLoader("second", setOf("s"), mapOf("s://x" to byteArrayOf(2)))
         val composite = AudioLoader(first, second)
 
-        assertEquals(listOf<Byte>(1), composite.open(AudioSource("s://x")).use { it.readAllBytes() }.toList())
+        assertEquals(listOf<Byte>(1), composite.open(AudioSource.of("s://x")).use { it.readAllBytes() }.toList())
         assertEquals(listOf("s://x"), first.opened)
         assertTrue(second.opened.isEmpty())
     }
@@ -61,12 +61,12 @@ class CompositeAudioLoaderTest {
         val res = FakeLoader("res", setOf("resource"), mapOf("resource://a.mp3" to byteArrayOf(4, 5)))
         val composite = AudioLoader(http, res)
 
-        assertEquals("native://res/resource://a.mp3", composite.url(AudioSource("resource://a.mp3")))
-        assertEquals("native://http/https://x/song.mp3", composite.url(AudioSource("https://x/song.mp3")))
-        assertEquals(3L, composite.metadata(AudioSource("https://x/song.mp3")).contentLength)
+        assertEquals("native://res/resource://a.mp3", composite.url(AudioSource.of("resource://a.mp3")))
+        assertEquals("native://http/https://x/song.mp3", composite.url(AudioSource.of("https://x/song.mp3")))
+        assertEquals(3L, composite.metadata(AudioSource.of("https://x/song.mp3")).contentLength)
         assertEquals(
             listOf<Byte>(4, 5),
-            composite.open(AudioSource("resource://a.mp3")).use { it.readAllBytes() }.toList(),
+            composite.open(AudioSource.of("resource://a.mp3")).use { it.readAllBytes() }.toList(),
         )
         assertEquals(listOf("resource://a.mp3"), res.opened)
         assertTrue(http.opened.isEmpty())
@@ -94,8 +94,8 @@ class CompositeAudioLoaderTest {
         val http = FakeLoader("http", setOf("http", "https"))
         val composite = AudioLoader(http, res)
 
-        val track = assertIs<SegmentedAudioTrack>(composite.load(AudioSource("resource://list.m3u8")))
-        assertEquals(listOf("resource://seg_00.mp3"), track.segments.map { it.uri })
+        val track = assertIs<SegmentedAudioTrack>(composite.load(AudioSource.of("resource://list.m3u8")))
+        assertEquals(listOf("resource://seg_00.mp3"), track.segments.map { it.url.value })
         assertEquals(listOf<Byte>(9, 9, 9), track.openStream(0).use { it.readAllBytes() }.toList())
         assertEquals(listOf("resource://list.m3u8", "resource://seg_00.mp3"), res.opened)
         assertTrue(http.opened.isEmpty())
@@ -108,9 +108,9 @@ class CompositeAudioLoaderTest {
             FakeLoader("res", setOf("resource")),
         )
 
-        assertFalse(composite.isSupported(AudioSource("ftp://x")))
-        assertFailsWith<UnsupportedAudioSourceException> { composite.open(AudioSource("ftp://x")) }
-        assertFailsWith<UnsupportedAudioSourceException> { composite.load(AudioSource("ftp://x")) }
+        assertFalse(composite.isSupported(AudioSource.of("ftp://x")))
+        assertFailsWith<UnsupportedAudioSourceException> { composite.open(AudioSource.of("ftp://x")) }
+        assertFailsWith<UnsupportedAudioSourceException> { composite.load(AudioSource.of("ftp://x")) }
     }
 
     @Test
@@ -122,7 +122,7 @@ class CompositeAudioLoaderTest {
 
         assertIs<CompositeAudioLoader>(composite)
         assertEquals(listOf("a", "b", "c"), composite.loaders.map { (it as FakeLoader).name })
-        assertEquals(listOf<Byte>(1), composite.open(AudioSource("s://x")).use { it.readAllBytes() }.toList())
+        assertEquals(listOf<Byte>(1), composite.open(AudioSource.of("s://x")).use { it.readAllBytes() }.toList())
         assertEquals(listOf("s://x"), a.opened)
         assertTrue(b.opened.isEmpty())
         assertTrue(c.opened.isEmpty())

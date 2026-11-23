@@ -13,17 +13,17 @@ internal suspend fun AudioLoader.loadHls(
     bitrateBitsPerSecond: Long? = null,
 ): SegmentedAudioTrack {
     val text = open(source).use { it.readAllBytes() }.decodeToString()
-    val preferred = HlsMasterPlaylist.parse(text, source.uri).preferred()
+    val preferred = HlsMasterPlaylist.parse(text, source.url).preferred()
     if (preferred != null) {
-        return loadHls(AudioSource(preferred.uri), preferred.bitrate ?: bitrateBitsPerSecond)
+        return loadHls(source.variantOf(preferred.url), preferred.bitrate ?: bitrateBitsPerSecond)
     }
 
-    val playlist = HlsPlaylist.parse(text, source.uri)
+    val playlist = HlsPlaylist.parse(text, source.url)
     val segments = playlist.segments
-    require(segments.isNotEmpty()) { "HLS manifest has no segments: ${source.uri}" }
+    require(segments.isNotEmpty()) { "HLS manifest has no segments: ${source.url}" }
 
     val first = segments.first()
-    val firstSource = AudioSource(first.uri)
+    val firstSource = source.segmentOf(first.url)
     val metadata = try {
         metadata(firstSource)
     } catch (cause: CancellationException) {
@@ -41,9 +41,16 @@ internal suspend fun AudioLoader.loadHls(
         segments = segments,
         byteRate = byteRate,
         url = url(source),
-        openSegment = { index -> open(AudioSource(segments[index].uri)) },
+        openSegment = { index -> open(source.segmentOf(segments[index].url)) },
     )
 }
+
+/** This manifest's source for the variant at [url]. A variant is the same content, so it shares this source's key. */
+internal fun AudioSource.variantOf(url: AudioSource.Url): AudioSource = AudioSource(url, key)
+
+/** This manifest's source for the segment at [url], keyed by this source's [AudioSource.key] plus the segment URL. */
+internal fun AudioSource.segmentOf(url: AudioSource.Url): AudioSource =
+    AudioSource(url, key.derived(url.value))
 
 internal fun hlsMimeType(declared: AudioMimeType?): AudioMimeType = when {
     declared == null -> AudioMimeType.MP3

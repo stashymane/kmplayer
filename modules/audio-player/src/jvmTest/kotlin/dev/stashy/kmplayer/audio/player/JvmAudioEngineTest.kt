@@ -2,6 +2,7 @@ package dev.stashy.kmplayer.audio.player
 
 import dev.stashy.kmplayer.audio.core.data.AudioMimeType
 import dev.stashy.kmplayer.audio.core.data.AudioSegment
+import dev.stashy.kmplayer.audio.core.data.AudioSource
 import dev.stashy.kmplayer.audio.core.stream.ByteArrayAudioStream
 import dev.stashy.kmplayer.audio.core.track.BufferedAudioTrack
 import dev.stashy.kmplayer.audio.core.track.SegmentedAudioTrack
@@ -153,7 +154,7 @@ class JvmAudioEngineTest {
         val track = SegmentedAudioTrack(
             mimeType = AudioMimeType.MP3,
             duration = 2.seconds,
-            segments = parts.indices.map { AudioSegment("segment-$it.mp3", 1.seconds) },
+            segments = parts.indices.map { AudioSegment(AudioSource.Url("segment-$it.mp3"), 1.seconds) },
             byteRate = bytes.size / 2.0,
             openSegment = { index ->
                 opened += index

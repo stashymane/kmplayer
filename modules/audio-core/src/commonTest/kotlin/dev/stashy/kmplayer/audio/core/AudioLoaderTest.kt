@@ -2,11 +2,11 @@ package dev.stashy.kmplayer.audio.core
 
 import dev.stashy.kmplayer.audio.core.data.AudioMimeType
 import dev.stashy.kmplayer.audio.core.data.AudioSource
-import dev.stashy.kmplayer.audio.core.track.SegmentedAudioTrack
-import dev.stashy.kmplayer.audio.core.track.StreamingAudioTrack
 import dev.stashy.kmplayer.audio.core.stream.AudioStream
 import dev.stashy.kmplayer.audio.core.stream.ByteArrayAudioStream
 import dev.stashy.kmplayer.audio.core.stream.readAllBytes
+import dev.stashy.kmplayer.audio.core.track.SegmentedAudioTrack
+import dev.stashy.kmplayer.audio.core.track.StreamingAudioTrack
 import kotlinx.coroutines.test.runTest
 import kotlin.test.*
 import kotlin.time.Duration.Companion.seconds
@@ -33,7 +33,7 @@ class AudioLoaderTest {
         )
 
         val track = assertIs<StreamingAudioTrack>(
-            streams.load(AudioSource("tracks/test.mp3")),
+            streams.load(AudioSource.of("tracks/test.mp3")),
         )
 
         assertEquals(AudioMimeType.MP3, track.mimeType)
@@ -61,12 +61,12 @@ class AudioLoaderTest {
         )
 
         val track = assertIs<SegmentedAudioTrack>(
-            streams.load(AudioSource("segments/playlist.m3u8")),
+            streams.load(AudioSource.of("segments/playlist.m3u8")),
         )
 
         assertEquals(AudioMimeType.MP3, track.mimeType)
         assertEquals(2.seconds, track.duration)
-        assertEquals(listOf("segments/sample_00.mp3", "segments/sample_01.mp3"), track.segments.map { it.uri })
+        assertEquals(listOf("segments/sample_00.mp3", "segments/sample_01.mp3"), track.segments.map { it.url.value })
         assertEquals(4.0, track.byteRate)
         assertNull(track.contentLength)
         assertEquals(listOf("segments/playlist.m3u8" to 0L), streams.opened)
@@ -93,11 +93,11 @@ class AudioLoaderTest {
         )
 
         val track = assertIs<SegmentedAudioTrack>(
-            streams.load(AudioSource("media/master.m3u8")),
+            streams.load(AudioSource.of("media/master.m3u8")),
         )
 
         assertEquals(16000.0 / 8, track.byteRate)
-        assertEquals("media/sample_00.mp3", track.segments.first().uri)
+        assertEquals("media/sample_00.mp3", track.segments.first().url.value)
         assertEquals("native://variant", track.url)
     }
 
@@ -117,7 +117,7 @@ class AudioLoaderTest {
         )
 
         val track = assertIs<SegmentedAudioTrack>(
-            streams.load(AudioSource("media/stream")),
+            streams.load(AudioSource.of("media/stream")),
         )
 
         assertEquals(2, track.segments.size)
@@ -133,18 +133,18 @@ class AudioLoaderTest {
         val metadataRequests = mutableListOf<String>()
 
         override suspend fun open(source: AudioSource, offset: Long): AudioStream {
-            opened += source.uri to offset
-            return ByteArrayAudioStream(content.getValue(source.uri), offset)
+            opened += source.url.value to offset
+            return ByteArrayAudioStream(content.getValue(source.url.value), offset)
         }
 
         override suspend fun metadata(source: AudioSource): AudioLoader.Metadata {
-            metadataRequests += source.uri
-            return metadata[source.uri] ?: AudioLoader.Metadata(
-                contentLength = content[source.uri]?.size?.toLong(),
+            metadataRequests += source.url.value
+            return metadata[source.url.value] ?: AudioLoader.Metadata(
+                contentLength = content[source.url.value]?.size?.toLong(),
                 supportsRanges = true,
             )
         }
 
-        override fun url(source: AudioSource): String? = urls[source.uri]
+        override fun url(source: AudioSource): String? = urls[source.url.value]
     }
 }

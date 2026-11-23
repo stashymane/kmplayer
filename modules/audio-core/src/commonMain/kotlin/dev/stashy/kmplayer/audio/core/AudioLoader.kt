@@ -22,13 +22,13 @@ public interface AudioLoader {
      * Supports progressive and HLS sources.
      */
     public suspend fun load(source: AudioSource): AudioTrack {
-        if (HlsPlaylist.isManifestUri(source.uri)) return loadHls(source)
+        if (HlsPlaylist.isManifestUrl(source.url)) return loadHls(source)
 
         val metadata = metadata(source)
         if (metadata.mimeType?.isHls() == true) return loadHls(source)
 
         return StreamingAudioTrack(
-            mimeType = metadata.mimeType ?: source.uri.guessMimeType(),
+            mimeType = metadata.mimeType ?: source.url.value.guessMimeType(),
             contentLength = metadata.contentLength,
             url = url(source),
             supportsRanges = metadata.supportsRanges,

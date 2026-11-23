@@ -1,5 +1,6 @@
 package dev.stashy.kmplayer.audio.cache
 
+import dev.stashy.kmplayer.audio.core.data.AudioSource
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -7,16 +8,16 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class InMemoryAudioCacheTest {
-    private fun track(sourceId: String) = AudioCache.Key.track(sourceId)
+    private fun key(sourceId: String) = AudioSource.Key(sourceId)
     private fun segment(sourceId: String, index: Int) =
-        AudioCache.Key.segment(sourceId, "https://example.com/s$index.mp3")
+        key(sourceId).derived("https://example.com/s$index.mp3")
 
     @Test
     fun putAndGet() = runTest {
         val cache = InMemoryAudioCache()
-        assertNull(cache.get(track("a")))
-        cache.put(track("a"), byteArrayOf(1, 2, 3))
-        assertContentEquals(byteArrayOf(1, 2, 3), cache.get(track("a")))
+        assertNull(cache.get(key("a")))
+        cache.put(key("a"), byteArrayOf(1, 2, 3))
+        assertContentEquals(byteArrayOf(1, 2, 3), cache.get(key("a")))
         assertEquals(3L, cache.sizeBytes)
     }
 
@@ -48,28 +49,43 @@ class InMemoryAudioCacheTest {
         val cache = InMemoryAudioCache()
         cache.put(segment("a", 0), byteArrayOf(1))
         cache.put(segment("b", 0), byteArrayOf(2))
-        cache.invalidate("a")
+        cache.invalidate(key("a"))
         assertNull(cache.get(segment("a", 0)))
         assertContentEquals(byteArrayOf(2), cache.get(segment("b", 0)))
         assertEquals(1L, cache.sizeBytes)
     }
 
     @Test
-    fun invalidateIgnoresQueryStrings() = runTest {
+    fun invalidateDropsDerivedEntries() = runTest {
         val cache = InMemoryAudioCache()
-        cache.put(AudioCache.Key.track("https://example.com/a.mp3?token=1"), byteArrayOf(1))
-        cache.invalidate("https://example.com/a.mp3?token=2")
-        assertNull(cache.get(AudioCache.Key.track("https://example.com/a.mp3")))
+        cache.put(key("episode"), byteArrayOf(1))
+        cache.put(key("episode").derived("seg-0"), byteArrayOf(2))
+        cache.put(key("episode").derived("seg-1"), byteArrayOf(3))
+        cache.invalidate(key("episode"))
+        assertNull(cache.get(key("episode")))
+        assertNull(cache.get(key("episode").derived("seg-0")))
+        assertNull(cache.get(key("episode").derived("seg-1")))
+        assertEquals(0L, cache.sizeBytes)
+    }
+
+    @Test
+    fun invalidateUsesTheKeyAsIs() = runTest {
+        val cache = InMemoryAudioCache()
+        cache.put(key("https://example.com/a.mp3?token=1"), byteArrayOf(1))
+        cache.put(key("https://example.com/a.mp3?token=2"), byteArrayOf(2))
+        cache.invalidate(key("https://example.com/a.mp3?token=1"))
+        assertNull(cache.get(key("https://example.com/a.mp3?token=1")))
+        assertContentEquals(byteArrayOf(2), cache.get(key("https://example.com/a.mp3?token=2")))
     }
 
     @Test
     fun clearDropsEverything() = runTest {
         val cache = InMemoryAudioCache()
         cache.put(segment("a", 0), byteArrayOf(1))
-        cache.put(track("b"), byteArrayOf(2, 3))
+        cache.put(key("b"), byteArrayOf(2, 3))
         cache.clear()
         assertNull(cache.get(segment("a", 0)))
-        assertNull(cache.get(track("b")))
+        assertNull(cache.get(key("b")))
         assertEquals(0L, cache.sizeBytes)
     }
 }

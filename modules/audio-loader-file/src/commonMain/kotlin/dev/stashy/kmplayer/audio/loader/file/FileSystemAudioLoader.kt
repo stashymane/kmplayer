@@ -26,7 +26,7 @@ public class FileSystemAudioLoader(
     public val fileSystem: FileSystem,
     public val relativePaths: Boolean = true,
 ) : AudioLoader {
-    private fun path(source: AudioSource): Path = Path(FileAudioLoader.path(source.uri))
+    private fun path(source: AudioSource): Path = Path(FileAudioLoader.path(source.url.value))
 
     private fun fileMetadata(source: AudioSource) =
         fileSystem.metadataOrNull(path(source))
@@ -34,12 +34,12 @@ public class FileSystemAudioLoader(
             ?: throw UnsupportedAudioSourceException(source)
 
     override fun isSupported(source: AudioSource): Boolean =
-        isHandledScheme(source.scheme) && runCatching {
+        isHandledScheme(source.url.scheme) && runCatching {
             fileSystem.metadataOrNull(path(source))?.isRegularFile == true
         }.getOrDefault(false)
 
     override suspend fun open(source: AudioSource, offset: Long): AudioStream {
-        if (!isHandledScheme(source.scheme)) throw UnsupportedAudioSourceException(source)
+        if (!isHandledScheme(source.url.scheme)) throw UnsupportedAudioSourceException(source)
         fileMetadata(source) // fail fast for missing or non-file sources
         val stream = fileSystem.source(path(source)).buffered()
         if (offset > 0) stream.skip(offset)
@@ -47,7 +47,7 @@ public class FileSystemAudioLoader(
     }
 
     override suspend fun metadata(source: AudioSource): AudioLoader.Metadata {
-        if (!isHandledScheme(source.scheme)) throw UnsupportedAudioSourceException(source)
+        if (!isHandledScheme(source.url.scheme)) throw UnsupportedAudioSourceException(source)
         return AudioLoader.Metadata(
             contentLength = fileMetadata(source).size,
             supportsRanges = true,

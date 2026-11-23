@@ -46,7 +46,7 @@ fun SegmentBar(segments: List<AudioSegment>, position: Duration) {
             }
         }
         Text(
-            "${segments[current].uri.substringAfterLast('/')} · ${segments[current].duration}",
+            "${segments[current].url.value.substringAfterLast('/')} · ${segments[current].duration}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

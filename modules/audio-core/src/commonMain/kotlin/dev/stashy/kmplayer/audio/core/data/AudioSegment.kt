@@ -4,8 +4,8 @@ import kotlin.time.Duration
 
 /** One unit of a segmented track, e.g. an HLS media segment. */
 public data class AudioSegment(
-    /** Absolute URI of the segment content. */
-    public val uri: String,
+    /** Absolute URL of the segment content. */
+    public val url: AudioSource.Url,
     /** Playback duration of the segment. */
     public val duration: Duration,
 )

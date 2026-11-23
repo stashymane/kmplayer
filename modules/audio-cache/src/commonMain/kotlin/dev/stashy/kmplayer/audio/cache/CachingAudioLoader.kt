@@ -2,13 +2,13 @@ package dev.stashy.kmplayer.audio.cache
 
 import dev.stashy.kmplayer.audio.core.AudioLoader
 import dev.stashy.kmplayer.audio.core.data.AudioSource
+import dev.stashy.kmplayer.audio.core.stream.AudioStream
+import dev.stashy.kmplayer.audio.core.stream.ByteArrayAudioStream
+import dev.stashy.kmplayer.audio.core.stream.readAllBytes
 import dev.stashy.kmplayer.audio.core.track.AudioTrack
 import dev.stashy.kmplayer.audio.core.track.BufferedAudioTrack
 import dev.stashy.kmplayer.audio.core.track.SegmentedAudioTrack
 import dev.stashy.kmplayer.audio.core.track.StreamingAudioTrack
-import dev.stashy.kmplayer.audio.core.stream.AudioStream
-import dev.stashy.kmplayer.audio.core.stream.ByteArrayAudioStream
-import dev.stashy.kmplayer.audio.core.stream.readAllBytes
 
 /**
  * Decorates another [AudioLoader] so loaded content is kept in [cache].
@@ -34,7 +34,7 @@ public class CachingAudioLoader(
             contentLength = track.contentLength,
             url = track.url,
             openSegment = { index ->
-                val key = AudioCache.Key.segment(source.uri, track.segments[index].uri)
+                val key = source.key.derived(track.segments[index].url.value)
                 val cached = cache.get(key)
                 if (cached != null) {
                     ByteArrayAudioStream(cached)
@@ -47,7 +47,7 @@ public class CachingAudioLoader(
         )
 
     private fun cachedTrack(source: AudioSource, track: StreamingAudioTrack): AudioTrack {
-        val key = AudioCache.Key.track(source.uri)
+        val key = source.key
         return StreamingAudioTrack(
             mimeType = track.mimeType,
             contentLength = track.contentLength,

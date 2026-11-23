@@ -1,5 +1,6 @@
 package dev.stashy.kmplayer.audio.core
 
+import dev.stashy.kmplayer.audio.core.data.AudioSource
 import dev.stashy.kmplayer.audio.core.data.HlsMasterPlaylist
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -17,10 +18,10 @@ class HlsMasterPlaylistTest {
             #EXT-X-I-FRAME-STREAM-INF:BANDWIDTH=999
         """.trimIndent()
 
-        val master = HlsMasterPlaylist.parse(text, "https://example.com/media/master.m3u8")
+        val master = HlsMasterPlaylist.parse(text, AudioSource.Url("https://example.com/media/master.m3u8"))
 
         assertEquals(2, master.variants.size)
-        assertEquals("https://example.com/media/low/index.m3u8", master.variants[0].uri)
+        assertEquals("https://example.com/media/low/index.m3u8", master.variants[0].url.value)
         assertEquals(32000L, master.variants[0].bandwidth)
         assertEquals(16000L, master.variants[0].averageBandwidth)
         assertEquals(16000L, master.variants[0].bitrate) // average preferred
@@ -32,7 +33,7 @@ class HlsMasterPlaylistTest {
     fun mediaPlaylistYieldsNoVariants() {
         val master = HlsMasterPlaylist.parse(
             "#EXTM3U\n#EXTINF:1.0,\nseg.mp3\n",
-            "https://example.com/p.m3u8",
+            AudioSource.Url("https://example.com/p.m3u8"),
         )
         assertTrue(master.variants.isEmpty())
     }

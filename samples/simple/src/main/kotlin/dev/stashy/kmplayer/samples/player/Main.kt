@@ -42,7 +42,7 @@ fun main(args: Array<String>) = runBlocking {
     )
 
     val sources = args.ifEmpty { arrayOf(SampleSources.FULL_TRACK, SampleSources.PLAYLIST) }
-    val playlist = AudioPlaylist(sources.map(::AudioSource))
+    val playlist = AudioPlaylist(sources.map(AudioSource::of))
     val queue = playlist.asQueue(player, loader, preloadAhead = 1)
 
     scope.launch {

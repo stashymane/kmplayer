@@ -1,39 +1,23 @@
 package dev.stashy.kmplayer.audio.cache
 
 import dev.stashy.kmplayer.audio.core.AudioLoader
+import dev.stashy.kmplayer.audio.core.data.AudioSource
 
 /**
- * Stores complete audio content, either a segment or a full track, identified by a [Key].
+ * Stores complete audio content, either a segment or a full track, identified by the
+ * [AudioSource.Key] of the source it was loaded from.
  */
 public interface AudioCache {
-    /**
-     * Identifies one cached piece of content: the source it belongs to plus an id for the
-     * content itself (a segment URI, or [TRACK_CONTENT_ID] for a whole track).
-     */
-    public data class Key(
-        public val sourceId: String,
-        public val contentId: String,
-    ) {
-        public companion object {
-            /** The whole-track entry of [sourceId]. */
-            public fun track(sourceId: String): Key =
-                Key(sourceId.normalized(), TRACK_CONTENT_ID)
-
-            /** The entry of the segment at [segmentUri] belonging to [sourceId]. */
-            public fun segment(sourceId: String, segmentUri: String): Key =
-                Key(sourceId.normalized(), segmentUri.normalized())
-
-            public const val TRACK_CONTENT_ID: String = "track"
-        }
-    }
-
     /** Returns the complete cached content for [key], or null on a miss. */
-    public suspend fun get(key: Key): ByteArray?
+    public suspend fun get(key: AudioSource.Key): ByteArray?
 
-    public suspend fun put(key: Key, data: ByteArray)
+    public suspend fun put(key: AudioSource.Key, data: ByteArray)
 
-    /** Drops all entries belonging to [sourceId]. */
-    public suspend fun invalidate(sourceId: String)
+    /**
+     * Drops all entries of the source identified by [sourceKey], including any entries of content
+     * derived from it (e.g. HLS segments, which key themselves as `<sourceKey>#<url>`).
+     */
+    public suspend fun invalidate(sourceKey: AudioSource.Key)
 
     public suspend fun clear()
 }
@@ -46,5 +30,3 @@ public interface AudioCache {
 public fun AudioLoader.cached(
     cache: AudioCache = InMemoryAudioCache(),
 ): AudioLoader = CachingAudioLoader(delegate = this, cache = cache)
-
-internal fun String.normalized(): String = substringBefore('?')

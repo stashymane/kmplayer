@@ -3,9 +3,9 @@ package dev.stashy.kmplayer.audio.loader
 import dev.stashy.kmplayer.audio.core.UnsupportedAudioSourceException
 import dev.stashy.kmplayer.audio.core.data.AudioMimeType
 import dev.stashy.kmplayer.audio.core.data.AudioSource
+import dev.stashy.kmplayer.audio.core.stream.readAllBytes
 import dev.stashy.kmplayer.audio.core.track.SegmentedAudioTrack
 import dev.stashy.kmplayer.audio.core.track.StreamingAudioTrack
-import dev.stashy.kmplayer.audio.core.stream.readAllBytes
 import io.ktor.client.*
 import io.ktor.client.engine.mock.*
 import io.ktor.http.*
@@ -56,7 +56,7 @@ class HttpClientAudioLoaderTest {
     @Test
     fun urlBecomesStreamingFileWithProbedMetadata() = runTest {
         val loader = rangeAwareClient().asAudioLoader()
-        val file = assertIs<StreamingAudioTrack>(loader.load(AudioSource("https://example.com/a.wav")))
+        val file = assertIs<StreamingAudioTrack>(loader.load(AudioSource.of("https://example.com/a.wav")))
 
         assertEquals(AudioMimeType.WAV, file.mimeType)
         assertEquals(1000L, file.contentLength)
@@ -67,7 +67,7 @@ class HttpClientAudioLoaderTest {
     @Test
     fun openStreamReadsFromOffsetViaRangeRequest() = runTest {
         val loader = rangeAwareClient().asAudioLoader()
-        val file = assertIs<StreamingAudioTrack>(loader.load(AudioSource("https://example.com/a.wav")))
+        val file = assertIs<StreamingAudioTrack>(loader.load(AudioSource.of("https://example.com/a.wav")))
 
         val bytes = file.openStream(400).use { it.readAllBytes() }
         assertEquals(content.copyOfRange(400, content.size).toList(), bytes.toList())
@@ -76,7 +76,7 @@ class HttpClientAudioLoaderTest {
     @Test
     fun openAudioStreamReadsFromOffsetViaRangeRequest() = runTest {
         val bytes = rangeAwareClient()
-            .openAudioStream("https://example.com/a.wav", 400)
+            .openAudioStream(AudioSource.Url("https://example.com/a.wav"), 400)
             .use { it.readAllBytes() }
         assertEquals(content.copyOfRange(400, content.size).toList(), bytes.toList())
     }
@@ -84,7 +84,7 @@ class HttpClientAudioLoaderTest {
     @Test
     fun openStreamFromStartReadsWholeContent() = runTest {
         val loader = rangeAwareClient().asAudioLoader()
-        val file = assertIs<StreamingAudioTrack>(loader.load(AudioSource("https://example.com/a.wav")))
+        val file = assertIs<StreamingAudioTrack>(loader.load(AudioSource.of("https://example.com/a.wav")))
 
         val bytes = file.openStream(0).use { it.readAllBytes() }
         assertEquals(content.toList(), bytes.toList())
@@ -93,7 +93,7 @@ class HttpClientAudioLoaderTest {
     @Test
     fun serverWithoutRangeSupportYieldsNonSeekableFile() = runTest {
         val loader = plainClient().asAudioLoader()
-        val file = assertIs<StreamingAudioTrack>(loader.load(AudioSource("https://example.com/a.wav")))
+        val file = assertIs<StreamingAudioTrack>(loader.load(AudioSource.of("https://example.com/a.wav")))
 
         assertFalse(file.supportsRanges)
         assertEquals(1000L, file.contentLength) // Content-Length of the full-body response
@@ -106,14 +106,14 @@ class HttpClientAudioLoaderTest {
             respond(content, HttpStatusCode.OK, headersOf(HttpHeaders.AcceptRanges to listOf("bytes")))
         })
         val loader = client.asAudioLoader()
-        val file = assertIs<StreamingAudioTrack>(loader.load(AudioSource("https://example.com/song.mp3")))
+        val file = assertIs<StreamingAudioTrack>(loader.load(AudioSource.of("https://example.com/song.mp3")))
         assertEquals(AudioMimeType.MP3, file.mimeType)
     }
 
     @Test
     fun `a base url without a file component is treated as a directory`() {
         fun url(relative: String) = HttpAudioLoader(plainClient(), baseUrl = "http://example.com/app")
-            .url(AudioSource(relative))
+            .url(AudioSource.of(relative))
 
         assertEquals("http://example.com/app/media/a.wav", url("media/a.wav"))
         assertEquals("http://example.com/app/media/a.wav", url("./media/a.wav"))
@@ -121,7 +121,7 @@ class HttpClientAudioLoaderTest {
         assertEquals("http://example.com/abs.wav", url("/abs.wav"))
         assertEquals(
             "http://example.com/app/media/a.wav",
-            HttpAudioLoader(plainClient(), baseUrl = "http://example.com/app?x=1").url(AudioSource("media/a.wav")),
+            HttpAudioLoader(plainClient(), baseUrl = "http://example.com/app?x=1").url(AudioSource.of("media/a.wav")),
         )
     }
 
@@ -141,16 +141,16 @@ class HttpClientAudioLoaderTest {
         })
         val loader = HttpAudioLoader(client, baseUrl = "https://example.com/app/index.html")
 
-        assertTrue(loader.isSupported(AudioSource("media/a.wav")))
-        assertEquals("https://example.com/app/media/a.wav", loader.url(AudioSource("media/a.wav")))
-        assertEquals("https://example.com/seg.mp3", loader.url(AudioSource("../seg.mp3")))
-        assertEquals("https://example.com/abs.mp3", loader.url(AudioSource("/abs.mp3")))
-        assertEquals("https://cdn.example.com/a.mp3", loader.url(AudioSource("//cdn.example.com/a.mp3")))
+        assertTrue(loader.isSupported(AudioSource.of("media/a.wav")))
+        assertEquals("https://example.com/app/media/a.wav", loader.url(AudioSource.of("media/a.wav")))
+        assertEquals("https://example.com/seg.mp3", loader.url(AudioSource.of("../seg.mp3")))
+        assertEquals("https://example.com/abs.mp3", loader.url(AudioSource.of("/abs.mp3")))
+        assertEquals("https://cdn.example.com/a.mp3", loader.url(AudioSource.of("//cdn.example.com/a.mp3")))
 
-        assertEquals(1000L, loader.metadata(AudioSource("media/a.wav")).contentLength)
+        assertEquals(1000L, loader.metadata(AudioSource.of("media/a.wav")).contentLength)
         assertEquals(
             content.toList(),
-            loader.open(AudioSource("media/a.wav")).use { it.readAllBytes() }.toList(),
+            loader.open(AudioSource.of("media/a.wav")).use { it.readAllBytes() }.toList(),
         )
         assertTrue(requested.all { it.startsWith("https://example.com/app/media/a.wav") })
     }
@@ -159,12 +159,12 @@ class HttpClientAudioLoaderTest {
     fun `relative sources can be disabled`() = runTest {
         val loader = HttpAudioLoader(plainClient(), baseUrl = "https://example.com/app/", relativePaths = false)
 
-        assertTrue(loader.isSupported(AudioSource("https://example.com/a.wav")))
-        assertTrue(loader.isSupported(AudioSource("http://example.com/a.wav")))
-        assertFalse(loader.isSupported(AudioSource("media/a.wav")))
-        assertNull(loader.url(AudioSource("media/a.wav")))
-        assertFailsWith<UnsupportedAudioSourceException> { loader.open(AudioSource("media/a.wav")) }
-        assertFailsWith<UnsupportedAudioSourceException> { loader.metadata(AudioSource("media/a.wav")) }
+        assertTrue(loader.isSupported(AudioSource.of("https://example.com/a.wav")))
+        assertTrue(loader.isSupported(AudioSource.of("http://example.com/a.wav")))
+        assertFalse(loader.isSupported(AudioSource.of("media/a.wav")))
+        assertNull(loader.url(AudioSource.of("media/a.wav")))
+        assertFailsWith<UnsupportedAudioSourceException> { loader.open(AudioSource.of("media/a.wav")) }
+        assertFailsWith<UnsupportedAudioSourceException> { loader.metadata(AudioSource.of("media/a.wav")) }
     }
 
     @Test
@@ -174,19 +174,19 @@ class HttpClientAudioLoaderTest {
 
         if (page != null) {
             // in a browser window, relative sources resolve against the current page
-            assertTrue(loader.isSupported(AudioSource("media/a.wav")))
-            assertEquals(resolveUrl(page, "media/a.wav"), loader.url(AudioSource("media/a.wav")))
+            assertTrue(loader.isSupported(AudioSource.of("media/a.wav")))
+            assertEquals(resolveUrl(page, "media/a.wav"), loader.url(AudioSource.of("media/a.wav")))
         } else {
-            assertFalse(loader.isSupported(AudioSource("media/a.wav")))
-            assertNull(loader.url(AudioSource("media/a.wav")))
-            assertFailsWith<UnsupportedAudioSourceException> { loader.open(AudioSource("media/a.wav")) }
-            assertFailsWith<UnsupportedAudioSourceException> { loader.load(AudioSource("media/a.wav")) }
+            assertFalse(loader.isSupported(AudioSource.of("media/a.wav")))
+            assertNull(loader.url(AudioSource.of("media/a.wav")))
+            assertFailsWith<UnsupportedAudioSourceException> { loader.open(AudioSource.of("media/a.wav")) }
+            assertFailsWith<UnsupportedAudioSourceException> { loader.load(AudioSource.of("media/a.wav")) }
         }
 
         // explicit schemes keep working everywhere
-        assertTrue(loader.isSupported(AudioSource("https://example.com/a.wav")))
-        assertTrue(loader.isSupported(AudioSource("http://example.com/a.wav")))
-        assertFalse(loader.isSupported(AudioSource("file:///a.wav")))
+        assertTrue(loader.isSupported(AudioSource.of("https://example.com/a.wav")))
+        assertTrue(loader.isSupported(AudioSource.of("http://example.com/a.wav")))
+        assertFalse(loader.isSupported(AudioSource.of("file:///a.wav")))
     }
 
     @Test
@@ -219,9 +219,9 @@ class HttpClientAudioLoaderTest {
         })
         val loader = HttpAudioLoader(client, baseUrl = "https://example.com/app/index.html")
 
-        val track = assertIs<SegmentedAudioTrack>(loader.load(AudioSource("list.m3u8")))
+        val track = assertIs<SegmentedAudioTrack>(loader.load(AudioSource.of("list.m3u8")))
 
-        assertEquals(listOf("seg0.wav"), track.segments.map { it.uri })
+        assertEquals(listOf("seg0.wav"), track.segments.map { it.url.value })
         assertEquals(
             content.toList(),
             track.openSegment(0).use { it.readAllBytes() }.toList(),

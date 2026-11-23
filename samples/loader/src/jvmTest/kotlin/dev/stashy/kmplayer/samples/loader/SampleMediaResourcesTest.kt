@@ -17,7 +17,7 @@ class SampleMediaResourcesTest {
 
     @Test
     fun fullTrackStreamsFromResources() = runTest {
-        val track = assertIs<StreamingAudioTrack>(loader.load(AudioSource(SampleSources.FULL_TRACK)))
+        val track = assertIs<StreamingAudioTrack>(loader.load(AudioSource.of(SampleSources.FULL_TRACK)))
         assertEquals(AudioMimeType.MP3, track.mimeType)
         val length = track.contentLength
         assertTrue(length != null && length > 0)
@@ -32,13 +32,13 @@ class SampleMediaResourcesTest {
 
     @Test
     fun segmentedTrackStreamsAllSegmentsFromResources() = runTest {
-        val track = assertIs<SegmentedAudioTrack>(loader.load(AudioSource(SampleSources.PLAYLIST)))
+        val track = assertIs<SegmentedAudioTrack>(loader.load(AudioSource.of(SampleSources.PLAYLIST)))
         assertEquals(26, track.segments.size)
         assertTrue(track.supportsRanges)
 
         val expectedLength = track.segments.sumOf { segment ->
-            loader.metadata(AudioSource(segment.uri)).contentLength
-                ?: error("Missing length for ${segment.uri}")
+            loader.metadata(AudioSource.of(segment.url.value)).contentLength
+                ?: error("Missing length for ${segment.url.value}")
         }
         val bytes = track.openStream(0).use { it.readAllBytes() }
         assertEquals(expectedLength, bytes.size.toLong())

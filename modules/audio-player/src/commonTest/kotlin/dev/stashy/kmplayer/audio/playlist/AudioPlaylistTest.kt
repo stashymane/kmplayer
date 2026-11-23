@@ -8,7 +8,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AudioPlaylistTest {
-    private fun url(n: Int) = AudioSource("https://example.com/$n.mp3")
+    private fun url(n: Int) = AudioSource.of("https://example.com/$n.mp3")
 
     @Test
     fun constructionSelectsFirstTrack() {

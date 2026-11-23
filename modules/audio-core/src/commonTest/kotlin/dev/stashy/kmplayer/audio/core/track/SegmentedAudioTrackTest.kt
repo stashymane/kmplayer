@@ -2,6 +2,7 @@ package dev.stashy.kmplayer.audio.core.track
 
 import dev.stashy.kmplayer.audio.core.data.AudioMimeType
 import dev.stashy.kmplayer.audio.core.data.AudioSegment
+import dev.stashy.kmplayer.audio.core.data.AudioSource
 import dev.stashy.kmplayer.audio.core.stream.AudioStream
 import dev.stashy.kmplayer.audio.core.stream.ByteArrayAudioStream
 import dev.stashy.kmplayer.audio.core.stream.readAllBytes
@@ -19,7 +20,7 @@ class SegmentedAudioTrackTest {
         SegmentedAudioTrack(
             mimeType = AudioMimeType.MP3,
             duration = segments.size.seconds,
-            segments = segments.indices.map { AudioSegment("https://example.com/s$it.mp3", 1.seconds) },
+            segments = segments.indices.map { AudioSegment(AudioSource.Url("https://example.com/s$it.mp3"), 1.seconds) },
             byteRate = byteRate,
             openSegment = { index -> bufferOf(segments[index]) },
         )

@@ -14,13 +14,7 @@ import java.nio.file.Files
 import kotlin.io.path.Path
 import kotlin.io.path.createTempDirectory
 import kotlin.io.path.writeBytes
-import kotlin.test.AfterTest
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertIs
-import kotlin.test.assertTrue
+import kotlin.test.*
 
 class FileAudioLoaderTest {
     private val dir = createTempDirectory("file-audio-loader-test")
@@ -37,12 +31,12 @@ class FileAudioLoaderTest {
 
     @Test
     fun `supports only existing regular files with the file scheme or no scheme`() {
-        assertTrue(loader.isSupported(AudioSource(fileUri)))
-        assertTrue(loader.isSupported(AudioSource("$file"))) // scheme-less absolute path
-        assertFalse(loader.isSupported(AudioSource("file://$dir/missing.bin")))
-        assertFalse(loader.isSupported(AudioSource("$dir/missing.bin")))
-        assertFalse(loader.isSupported(AudioSource("file://$dir"))) // a directory
-        assertFalse(loader.isSupported(AudioSource("https://example.com/sample.bin")))
+        assertTrue(loader.isSupported(AudioSource.of(fileUri)))
+        assertTrue(loader.isSupported(AudioSource.of("$file"))) // scheme-less absolute path
+        assertFalse(loader.isSupported(AudioSource.of("file://$dir/missing.bin")))
+        assertFalse(loader.isSupported(AudioSource.of("$dir/missing.bin")))
+        assertFalse(loader.isSupported(AudioSource.of("file://$dir"))) // a directory
+        assertFalse(loader.isSupported(AudioSource.of("https://example.com/sample.bin")))
     }
 
     @Test
@@ -50,23 +44,23 @@ class FileAudioLoaderTest {
         val strict = FileAudioLoader(SystemFileSystem, relativePaths = false)
         val relative = Path("").toAbsolutePath().relativize(file).toString()
 
-        assertTrue(strict.isSupported(AudioSource(fileUri)))
-        assertFalse(strict.isSupported(AudioSource(relative)))
-        assertFalse(strict.isSupported(AudioSource("$file")))
-        assertFailsWith<UnsupportedAudioSourceException> { strict.open(AudioSource(relative)) }
-        assertFailsWith<UnsupportedAudioSourceException> { strict.metadata(AudioSource(relative)) }
+        assertTrue(strict.isSupported(AudioSource.of(fileUri)))
+        assertFalse(strict.isSupported(AudioSource.of(relative)))
+        assertFalse(strict.isSupported(AudioSource.of("$file")))
+        assertFailsWith<UnsupportedAudioSourceException> { strict.open(AudioSource.of(relative)) }
+        assertFailsWith<UnsupportedAudioSourceException> { strict.metadata(AudioSource.of(relative)) }
     }
 
     @Test
     fun `scheme-less paths resolve against the working directory`() = runTest {
         val relative = Path("").toAbsolutePath().relativize(file).toString()
 
-        assertTrue(loader.isSupported(AudioSource(relative)))
+        assertTrue(loader.isSupported(AudioSource.of(relative)))
         assertEquals(
             bytes.drop(100).toList(),
-            loader.open(AudioSource(relative), offset = 100).use { it.readAllBytes() }.toList(),
+            loader.open(AudioSource.of(relative), offset = 100).use { it.readAllBytes() }.toList(),
         )
-        assertEquals(bytes.size.toLong(), loader.metadata(AudioSource(relative)).contentLength)
+        assertEquals(bytes.size.toLong(), loader.metadata(AudioSource.of(relative)).contentLength)
     }
 
     @Test
@@ -75,7 +69,7 @@ class FileAudioLoaderTest {
         val read = mutableListOf<Byte>()
         var reads = 0
 
-        loader.open(AudioSource(fileUri)).use { stream ->
+        loader.open(AudioSource.of(fileUri)).use { stream ->
             while (true) {
                 val n = stream.readAtMostTo(chunk, 0, chunk.size)
                 if (n < 0) break
@@ -91,7 +85,7 @@ class FileAudioLoaderTest {
 
     @Test
     fun `stops reading when the stream is closed early`() = runTest {
-        loader.open(AudioSource(fileUri)).use { stream ->
+        loader.open(AudioSource.of(fileUri)).use { stream ->
             val head = ByteArray(10)
             assertEquals(10, stream.readAtMostTo(head, 0, head.size))
             assertEquals(bytes.take(10).toList(), head.toList())
@@ -102,24 +96,24 @@ class FileAudioLoaderTest {
     fun `open honors the offset for random access`() = runTest {
         assertEquals(
             bytes.toList(),
-            loader.open(AudioSource(fileUri)).use { it.readAllBytes() }.toList(),
+            loader.open(AudioSource.of(fileUri)).use { it.readAllBytes() }.toList(),
         )
         assertEquals(
             bytes.drop(400).toList(),
-            loader.open(AudioSource(fileUri), offset = 400).use { it.readAllBytes() }.toList(),
+            loader.open(AudioSource.of(fileUri), offset = 400).use { it.readAllBytes() }.toList(),
         )
     }
 
     @Test
     fun `metadata reports size and range support`() = runTest {
-        val metadata = loader.metadata(AudioSource(fileUri))
+        val metadata = loader.metadata(AudioSource.of(fileUri))
         assertEquals(bytes.size.toLong(), metadata.contentLength)
         assertTrue(metadata.supportsRanges)
     }
 
     @Test
     fun `missing file is not supported and fails immediately`() = runTest {
-        val source = AudioSource("file://$dir/missing.bin")
+        val source = AudioSource.of("file://$dir/missing.bin")
         assertFalse(loader.isSupported(source))
         assertFailsWith<UnsupportedAudioSourceException> { loader.open(source) }
         assertFailsWith<UnsupportedAudioSourceException> { loader.metadata(source) }
@@ -142,11 +136,11 @@ class FileAudioLoaderTest {
         """.trimIndent()
         dir.resolve("playlist.m3u8").writeBytes(playlist.toByteArray())
 
-        val track = assertIs<SegmentedAudioTrack>(loader.load(AudioSource("file://$dir/playlist.m3u8")))
+        val track = assertIs<SegmentedAudioTrack>(loader.load(AudioSource.of("file://$dir/playlist.m3u8")))
 
         assertEquals(
             listOf("file://$dir/seg_00.bin", "file://$dir/seg_01.bin"),
-            track.segments.map { it.uri },
+            track.segments.map { it.url.value },
         )
         assertEquals(
             bytes.take(100).toList(),
@@ -176,9 +170,9 @@ class FileAudioLoaderTest {
         """.trimIndent()
         dir.resolve("rel.m3u8").writeBytes(playlist.toByteArray())
 
-        val track = assertIs<SegmentedAudioTrack>(loader.load(AudioSource("$dir/rel.m3u8")))
+        val track = assertIs<SegmentedAudioTrack>(loader.load(AudioSource.of("$dir/rel.m3u8")))
 
-        assertEquals(listOf("$dir/rel_00.bin"), track.segments.map { it.uri })
+        assertEquals(listOf("$dir/rel_00.bin"), track.segments.map { it.url.value })
         assertEquals(
             bytes.take(64).toList(),
             track.openSegment(0).use { it.readAllBytes() }.toList(),
@@ -189,7 +183,7 @@ class FileAudioLoaderTest {
     fun `composes in declaration order and skips foreign schemes`() = runTest {
         val http = object : AudioLoader {
             override fun isSupported(source: AudioSource): Boolean =
-                source.scheme == "http" || source.scheme == "https"
+                source.url.scheme == "http" || source.url.scheme == "https"
 
             override suspend fun open(source: AudioSource, offset: Long): AudioStream =
                 ByteArrayAudioStream("fallback".encodeToByteArray(), offset)
@@ -200,20 +194,20 @@ class FileAudioLoaderTest {
         // the file loader is declared first and wins for file:// and scheme-less paths
         assertEquals(
             bytes.toList(),
-            composite.open(AudioSource(fileUri)).use { it.readAllBytes() }.toList(),
+            composite.open(AudioSource.of(fileUri)).use { it.readAllBytes() }.toList(),
         )
         assertEquals(
             bytes.toList(),
-            composite.open(AudioSource("$file")).use { it.readAllBytes() }.toList(),
+            composite.open(AudioSource.of("$file")).use { it.readAllBytes() }.toList(),
         )
         // https is not supported by the file loader, so it falls through to the http one
         assertEquals(
             "fallback",
-            composite.open(AudioSource("https://example.com/x.mp3")).use { it.readAllBytes() }.decodeToString(),
+            composite.open(AudioSource.of("https://example.com/x.mp3")).use { it.readAllBytes() }.decodeToString(),
         )
         // no loader supports a missing file: fails immediately
         assertFailsWith<UnsupportedAudioSourceException> {
-            composite.open(AudioSource("file://$dir/missing.bin"))
+            composite.open(AudioSource.of("file://$dir/missing.bin"))
         }
     }
 }

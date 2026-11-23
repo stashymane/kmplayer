@@ -29,12 +29,12 @@ public class HttpAudioLoader(
     private val relativePaths: Boolean = true,
 ) : AudioLoader {
     private fun absoluteUrl(source: AudioSource): String? = when {
-        source.scheme.isNotEmpty() -> source.uri
-        relativePaths -> (baseUrl ?: currentPageUrl())?.let { resolveUrl(it.asDocumentUrl(), source.uri) }
+        source.url.scheme.isNotEmpty() -> source.url.value
+        relativePaths -> (baseUrl ?: currentPageUrl())?.let { resolveUrl(it.asDocumentUrl(), source.url.value) }
         else -> null
     }
 
-    override fun isSupported(source: AudioSource): Boolean = when (source.scheme) {
+    override fun isSupported(source: AudioSource): Boolean = when (source.url.scheme) {
         "http", "https" -> true
         "" -> absoluteUrl(source) != null
         else -> false
@@ -42,7 +42,7 @@ public class HttpAudioLoader(
 
     override suspend fun open(source: AudioSource, offset: Long): AudioStream =
         client.openAudioStream(
-            absoluteUrl(source) ?: throw UnsupportedAudioSourceException(source),
+            AudioSource.Url(absoluteUrl(source) ?: throw UnsupportedAudioSourceException(source)),
             offset,
         )
 
@@ -79,11 +79,6 @@ public fun HttpClient.asAudioLoader(
 ): AudioLoader = HttpAudioLoader(this, baseUrl, relativePaths)
 
 /**
- * Treats a document URL as a directory when it has no file component: a page served at
- * `http://host/app` (no trailing slash) resolves `media/a.mp3` to `http://host/app/media/a.mp3`,
- * not to `http://host/media/a.mp3`.
- */
-/**
  * Treats a document URL without a file component as a directory: a page served at
  * `http://host/app` (no trailing slash) resolves `media/a.mp3` to `http://host/app/media/a.mp3`,
  * not to `http://host/media/a.mp3`.
@@ -98,10 +93,10 @@ private fun String.asDocumentUrl(): String {
 }
 
 /**
- * Opens [uri] as an [AudioStream], starting at byte [offset].
+ * Opens [url] as an [AudioStream], starting at byte [offset].
  */
-public suspend fun HttpClient.openAudioStream(uri: String, offset: Long = 0): AudioStream {
-    val response = get(uri) {
+public suspend fun HttpClient.openAudioStream(url: AudioSource.Url, offset: Long = 0): AudioStream {
+    val response = get(url.value) {
         if (offset > 0) header(HttpHeaders.Range, "bytes=$offset-")
     }
     return response.toAudioStream()

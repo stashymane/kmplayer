@@ -21,7 +21,7 @@ public value class HlsPlaylist(public val segments: List<AudioSegment>) {
         append("#EXT-X-PLAYLIST-TYPE:VOD\n")
         for (segment in segments) {
             append("#EXTINF:").append(formatSeconds(segment.duration)).append(",\n")
-            append(segment.uri).append('\n')
+            append(segment.url.value).append('\n')
         }
         append("#EXT-X-ENDLIST\n")
     }
@@ -39,10 +39,10 @@ public value class HlsPlaylist(public val segments: List<AudioSegment>) {
 
         /**
          * Parses an HLS media playlist (e.g. VOD), resolving relative segment URIs against
-         * [baseUri]. Unknown tags and URIs without a preceding `#EXTINF` are ignored; a master
+         * [baseUrl]. Unknown tags and URIs without a preceding `#EXTINF` are ignored; a master
          * playlist yields no segments.
          */
-        public fun parse(text: String, baseUri: String): HlsPlaylist {
+        public fun parse(text: String, baseUrl: AudioSource.Url): HlsPlaylist {
             var pendingDuration: Duration? = null
             val segments = mutableListOf<AudioSegment>()
             for (rawLine in text.lineSequence()) {
@@ -55,7 +55,7 @@ public value class HlsPlaylist(public val segments: List<AudioSegment>) {
                     line.startsWith("#") -> Unit
                     else -> {
                         val duration = pendingDuration ?: continue
-                        segments += AudioSegment(resolve(baseUri, line), duration)
+                        segments += AudioSegment(AudioSource.Url(resolve(baseUrl.value, line)), duration)
                         pendingDuration = null
                     }
                 }
@@ -63,9 +63,9 @@ public value class HlsPlaylist(public val segments: List<AudioSegment>) {
             return HlsPlaylist(segments)
         }
 
-        /** Whether [uri] points at an HLS manifest (by its `.m3u8` path suffix). */
-        public fun isManifestUri(uri: String): Boolean =
-            uri.substringBefore('?').lowercase().endsWith(".m3u8")
+        /** Whether [url] points at an HLS manifest (by its `.m3u8` path suffix). */
+        public fun isManifestUrl(url: AudioSource.Url): Boolean =
+            url.value.substringBefore('?').lowercase().endsWith(".m3u8")
 
         /** Resolves a (possibly relative) playlist entry against the playlist [baseUri]. */
         public fun resolve(baseUri: String, relativeUri: String): String {

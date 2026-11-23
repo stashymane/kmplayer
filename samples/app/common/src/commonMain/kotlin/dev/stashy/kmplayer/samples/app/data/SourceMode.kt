@@ -5,8 +5,8 @@ import dev.stashy.kmplayer.audio.core.data.AudioSource
 import dev.stashy.kmplayer.samples.loader.SampleSources
 
 enum class SourceMode(val label: String, val route: Route, val source: AudioSource) {
-    Full("Full track", Route.Full, AudioSource(SampleSources.FULL_TRACK)),
-    Segmented("Segmented", Route.Segmented, AudioSource(SampleSources.PLAYLIST));
+    Full("Full track", Route.Full, AudioSource.of(SampleSources.FULL_TRACK)),
+    Segmented("Segmented", Route.Segmented, AudioSource.of(SampleSources.PLAYLIST));
 
     companion object {
         val topLevelRoutes: Set<Route> = entries.mapTo(linkedSetOf()) { it.route }

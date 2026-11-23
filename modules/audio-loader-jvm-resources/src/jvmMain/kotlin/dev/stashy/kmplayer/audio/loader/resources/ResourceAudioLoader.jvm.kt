@@ -24,13 +24,13 @@ public class ClasspathAudioLoader(
     private val prefix: String = "",
     private val classLoader: ClassLoader = ClasspathAudioLoader::class.java.classLoader,
 ) : AudioLoader {
-    private fun path(source: AudioSource): String = prefix + ResourceAudioLoader.resourcePath(source.uri)
+    private fun path(source: AudioSource): String = prefix + ResourceAudioLoader.resourcePath(source.url.value)
 
     private fun resourceUrl(source: AudioSource) =
         classLoader.getResource(path(source)) ?: throw UnsupportedAudioSourceException(source)
 
     override fun isSupported(source: AudioSource): Boolean =
-        source.scheme == ResourceAudioLoader.SCHEME && classLoader.getResource(path(source)) != null
+        source.url.scheme == ResourceAudioLoader.SCHEME && classLoader.getResource(path(source)) != null
 
     override suspend fun open(source: AudioSource, offset: Long): AudioStream = withContext(Dispatchers.IO) {
         resourceUrl(source).openConnection().getInputStream()

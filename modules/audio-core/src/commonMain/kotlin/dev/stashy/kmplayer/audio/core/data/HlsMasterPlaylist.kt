@@ -9,7 +9,7 @@ import kotlin.jvm.JvmInline
 public value class HlsMasterPlaylist(public val variants: List<Variant>) {
     /** One variant stream of a master playlist. */
     public data class Variant(
-        public val uri: String,
+        public val url: AudioSource.Url,
         public val bandwidth: Long? = null,
         public val averageBandwidth: Long? = null,
     ) {
@@ -23,8 +23,8 @@ public value class HlsMasterPlaylist(public val variants: List<Variant>) {
     override fun toString(): String = "HlsMasterPlaylist(${variants.size} variants)"
 
     public companion object {
-        /** Parses an HLS master playlist, resolving variant URIs against [baseUri]. */
-        public fun parse(text: String, baseUri: String): HlsMasterPlaylist {
+        /** Parses an HLS master playlist, resolving variant URIs against [baseUrl]. */
+        public fun parse(text: String, baseUrl: AudioSource.Url): HlsMasterPlaylist {
             var pendingAttributes: Map<String, String>? = null
             val variants = mutableListOf<Variant>()
             for (rawLine in text.lineSequence()) {
@@ -38,7 +38,7 @@ public value class HlsMasterPlaylist(public val variants: List<Variant>) {
                     else -> {
                         val attributes = pendingAttributes ?: continue
                         variants += Variant(
-                            uri = HlsPlaylist.resolve(baseUri, line),
+                            url = AudioSource.Url(HlsPlaylist.resolve(baseUrl.value, line)),
                             bandwidth = attributes["BANDWIDTH"]?.toLongOrNull(),
                             averageBandwidth = attributes["AVERAGE-BANDWIDTH"]?.toLongOrNull(),
                         )

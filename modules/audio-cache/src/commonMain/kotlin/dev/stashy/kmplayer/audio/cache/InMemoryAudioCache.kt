@@ -1,5 +1,6 @@
 package dev.stashy.kmplayer.audio.cache
 
+import dev.stashy.kmplayer.audio.core.data.AudioSource
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.concurrent.Volatile
@@ -12,18 +13,18 @@ public class InMemoryAudioCache(
     private val maxBytes: Long = DEFAULT_MAX_BYTES,
 ) : AudioCache {
     private val mutex = Mutex()
-    private val entries = LinkedHashMap<AudioCache.Key, ByteArray>()
+    private val entries = LinkedHashMap<AudioSource.Key, ByteArray>()
 
     @Volatile
     private var storedBytes = 0L
 
-    override suspend fun get(key: AudioCache.Key): ByteArray? = mutex.withLock {
+    override suspend fun get(key: AudioSource.Key): ByteArray? = mutex.withLock {
         val value = entries.remove(key) ?: return@withLock null
         entries[key] = value // move to the most-recently-used end
         value
     }
 
-    override suspend fun put(key: AudioCache.Key, data: ByteArray): Unit = mutex.withLock {
+    override suspend fun put(key: AudioSource.Key, data: ByteArray): Unit = mutex.withLock {
         entries.remove(key)?.let { storedBytes -= it.size }
         entries[key] = data
         storedBytes += data.size
@@ -34,12 +35,11 @@ public class InMemoryAudioCache(
         }
     }
 
-    override suspend fun invalidate(sourceId: String): Unit = mutex.withLock {
-        val normalized = sourceId.normalized()
+    override suspend fun invalidate(sourceKey: AudioSource.Key): Unit = mutex.withLock {
         val iterator = entries.entries.iterator()
         while (iterator.hasNext()) {
             val entry = iterator.next()
-            if (entry.key.sourceId == normalized) {
+            if (entry.key.belongsTo(sourceKey)) {
                 storedBytes -= entry.value.size
                 iterator.remove()
             }
