@@ -64,6 +64,7 @@ plugins {
 }
 
 include(
+    "docs",
     "modules:audio-cache",
     "modules:audio-core",
     "modules:audio-loader-compose-resources",
