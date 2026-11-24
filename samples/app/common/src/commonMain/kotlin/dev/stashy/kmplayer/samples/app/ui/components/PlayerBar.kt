@@ -1,5 +1,6 @@
 package dev.stashy.kmplayer.samples.app.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.stashy.kmplayer.audio.player.AudioPlayer
 import dev.stashy.kmplayer.audio.player.PlayerState
+import dev.stashy.kmplayer.samples.app.ui.animation.iconSwap
 import dev.stashy.kmplayer.samples.app.ui.icons.Icons
 import dev.stashy.kmplayer.samples.app.ui.icons.filled.Pause24Dp
 import dev.stashy.kmplayer.samples.app.ui.icons.filled.PlayArrow24Dp
@@ -87,14 +89,21 @@ fun PlayerBar(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             IconButton(onClick = onPlayPause, enabled = enabled) {
-                Icon(
-                    imageVector = if (state == PlayerState.Playing) {
-                        Icons.Filled.Pause24Dp
-                    } else {
-                        Icons.Filled.PlayArrow24Dp
-                    },
-                    contentDescription = if (state == PlayerState.Playing) "Pause" else "Play",
-                )
+                AnimatedContent(
+                    targetState = state == PlayerState.Playing,
+                    transitionSpec = { iconSwap() },
+                    contentAlignment = Alignment.Center,
+                    label = "playPauseIcon",
+                ) { playing ->
+                    Icon(
+                        imageVector = if (playing) {
+                            Icons.Filled.Pause24Dp
+                        } else {
+                            Icons.Filled.PlayArrow24Dp
+                        },
+                        contentDescription = if (playing) "Pause" else "Play",
+                    )
+                }
             }
             IconButton(onClick = onStop, enabled = enabled) {
                 Icon(Icons.Filled.Stop24Dp, contentDescription = "Stop")
@@ -125,7 +134,14 @@ fun PlayerBar(
                 modifier = Modifier.widthIn(min = 40.dp),
             )
 
-            Icon(volumeIcon(volume), contentDescription = "Volume", modifier = Modifier.size(24.dp))
+            AnimatedContent(
+                targetState = volumeIcon(volume),
+                transitionSpec = { iconSwap() },
+                contentAlignment = Alignment.Center,
+                label = "volumeIcon",
+            ) { icon ->
+                Icon(icon, contentDescription = "Volume", modifier = Modifier.size(24.dp))
+            }
             Slider(
                 state = volumeState,
                 onValueChange = { player.volume = it },

@@ -41,8 +41,10 @@ fun main(args: Array<String>) = runBlocking {
         HttpClient().asAudioLoader().cached(),
     )
 
-    val sources = args.ifEmpty { arrayOf(SampleSources.FULL_TRACK, SampleSources.PLAYLIST) }
-    val playlist = AudioPlaylist(sources.map(AudioSource::of))
+    val sources = args.map { AudioSource.of(it) }.ifEmpty {
+        SampleSources.TRACKS.flatMap { track -> track.versions.map { (_, source) -> source } }
+    }
+    val playlist = AudioPlaylist(sources)
     val queue = playlist.asQueue(player, loader, preloadAhead = 1)
 
     scope.launch {

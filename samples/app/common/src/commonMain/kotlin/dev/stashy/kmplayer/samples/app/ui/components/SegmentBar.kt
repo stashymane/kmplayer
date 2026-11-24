@@ -14,17 +14,32 @@ import kotlin.time.Duration
 
 @Composable
 fun SegmentBar(segments: List<AudioSegment>, position: Duration) {
-    if (segments.isEmpty()) return
-
-    var start = Duration.ZERO
-    var current = 0
-    segments.forEachIndexed { index, segment ->
-        if (position >= start) current = index
-        start += segment.duration
-    }
-
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Segment ${current + 1} / ${segments.size}")
+        if (segments.isEmpty()) {
+            Row(modifier = Modifier.fillMaxWidth().height(14.dp)) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                )
+            }
+            Text(
+                "No track loaded",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return
+        }
+
+        var start = Duration.ZERO
+        var current = 0
+        segments.forEachIndexed { index, segment ->
+            if (position >= start) current = index
+            start += segment.duration
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth().height(14.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -46,7 +61,7 @@ fun SegmentBar(segments: List<AudioSegment>, position: Duration) {
             }
         }
         Text(
-            "${segments[current].url.value.substringAfterLast('/')} · ${segments[current].duration}",
+            "Segment ${current + 1} / ${segments.size} · ${segments[current].url.value.substringAfterLast('/')} · ${segments[current].duration}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

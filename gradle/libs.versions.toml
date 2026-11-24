@@ -14,6 +14,7 @@ startup = "1.2.0"
 [libraries]
 standard-coroutineUtil = { module = "dev.stashy.standard:coroutine-util", version.ref = "standard" }
 standard-navigation = { module = "dev.stashy.standard:navigation", version.ref = "standard" }
+standard-uiAnimation = { module = "dev.stashy.standard:ui-animation", version.ref = "standard" }
 standard-uiResponsive = { module = "dev.stashy.standard:ui-responsive", version.ref = "standard" }
 
 jlayer = { module = "javazoom:jlayer", version.ref = "jlayer" }

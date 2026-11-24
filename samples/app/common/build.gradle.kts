@@ -1,6 +1,5 @@
 plugins {
     alias(kotlinLibs.plugins.multiplatform)
-    alias(kotlinLibs.plugins.serialization)
     alias(kotlinLibs.plugins.composeCompiler)
     alias(composeLibs.plugins.compose)
     alias(androidLibs.plugins.library)
@@ -23,18 +22,16 @@ kotlin {
             implementation(projects.modules.audioPlayer)
 
             implementation(kotlinLibs.coroutines.core)
-            implementation(kotlinLibs.serialization.core)
 
             implementation(composeLibs.jb.runtime)
+            implementation(composeLibs.jb.animation)
             implementation(composeLibs.jb.foundation)
+            implementation(composeLibs.lifecycle.viewmodel.compose)
             implementation(composeLibs.jb.ui)
             implementation(composeLibs.jb.material3)
-            implementation(composeLibs.bundles.nav3)
 
-            implementation(libs.standard.navigation)
+            implementation(libs.standard.uiAnimation)
             implementation(libs.standard.uiResponsive)
-
-            implementation(ktorLibs.resources)
         }
 
         commonTest.dependencies {

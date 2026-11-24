@@ -14,6 +14,7 @@ koalaplot = "0.12.1"
 
 [libraries]
 jb-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "composeMultiplatform" }
+jb-animation = { module = "org.jetbrains.compose.animation:animation", version.ref = "composeMultiplatform" }
 jb-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "composeMultiplatform" }
 jb-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "composeMultiplatform" }
 jb-uiTooling = { module = "org.jetbrains.compose.ui:ui-tooling", version.ref = "composeMultiplatform" }
