@@ -163,7 +163,7 @@ internal class WebAudioEngine : AudioEngine {
         return true
     }
 
-    override fun play() = startPlayback()
+    override suspend fun play() = startPlayback()
 
     private fun startPlayback() {
         if (!loaded) return
@@ -182,14 +182,16 @@ internal class WebAudioEngine : AudioEngine {
         }
     }
 
-    override fun pause() {
+    override suspend fun pause() {
         if (!loaded) return
         playRequest++
         cancelWaiting()
         element.pause()
     }
 
-    override fun stop() {
+    override suspend fun stop() = stopPlayback()
+
+    private fun stopPlayback() {
         loadGeneration++
         playRequest++
         loaded = false
@@ -216,7 +218,7 @@ internal class WebAudioEngine : AudioEngine {
     }
 
     override fun release() {
-        stop()
+        stopPlayback()
         scope.cancel()
     }
 

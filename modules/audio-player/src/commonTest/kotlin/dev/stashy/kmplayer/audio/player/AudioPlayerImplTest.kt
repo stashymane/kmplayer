@@ -55,16 +55,16 @@ class AudioPlayerImplTest {
             state.value = EngineState.Buffering
         }
 
-        override fun play() {
+        override suspend fun play() {
             playCalls++
             state.value = EngineState.Playing
         }
 
-        override fun pause() {
+        override suspend fun pause() {
             state.value = EngineState.Paused
         }
 
-        override fun stop() {
+        override suspend fun stop() {
             stopCalls++
             state.value = EngineState.Idle
             position.value = Duration.ZERO

@@ -100,15 +100,15 @@ internal class AudioPlayerImpl(
         }
     }
 
-    override fun pause() {
+    override suspend fun pause() {
         if (loaded) engine.pause()
     }
 
-    override fun resume() {
+    override suspend fun resume() {
         if (loaded) engine.play()
     }
 
-    override fun stop() {
+    override suspend fun stop() {
         queueJob?.cancel()
         queue.value = null
         stopEngine()
@@ -123,18 +123,23 @@ internal class AudioPlayerImpl(
     }
 
     override fun close() {
-        stop()
+        // AutoCloseable: non-suspending teardown — cancel the queue and release the engine
+        // (which only cancels jobs and closes resources)
+        queueJob?.cancel()
+        queue.value = null
+        loaded = false
+        state.value = PlayerState.Idle
         engine.release()
         job.cancel()
     }
 
-    private fun fail(cause: Throwable) {
+    private suspend fun fail(cause: Throwable) {
         loaded = false
         stopEngine()
         state.value = PlayerState.Failed(cause)
     }
 
-    private fun stopEngine(): Result<Unit> = runCatching {
+    private suspend fun stopEngine(): Result<Unit> = runCatchingSuspend {
         engine.stop()
     }
 }

@@ -102,18 +102,18 @@ internal class AndroidAudioEngine(context: Context) : AudioEngine {
         }
     }
 
-    override fun play() {
+    override suspend fun play() {
         player.volume = volume
         player.playWhenReady = true
         player.play()
     }
 
-    override fun pause() {
+    override suspend fun pause() {
         player.playWhenReady = false
         player.pause()
     }
 
-    override fun stop() {
+    override suspend fun stop() {
         player.stop()
         player.clearMediaItems()
         position.value = Duration.ZERO

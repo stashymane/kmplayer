@@ -38,7 +38,6 @@ internal class JvmAudioEngine(
 ) : AudioEngine {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val mutex = Mutex()
-    private val sync = Any()
 
     override val state: StateFlow<EngineState>
         field = MutableStateFlow<EngineState>(EngineState.Idle)
@@ -58,7 +57,7 @@ internal class JvmAudioEngine(
         set(value) {
             val coerced = value.coerceIn(0f, 1f)
             volumeState.value = coerced
-            synchronized(sync) { line?.let { applyGain(it, coerced) } }
+            line?.let { applyGain(it, coerced) }
         }
 
     private var decoder: PcmDecoder? = null
@@ -80,6 +79,8 @@ internal class JvmAudioEngine(
 
     override suspend fun load(file: AudioTrack) = mutex.withLock {
         withContext(Dispatchers.IO) {
+            line?.stop()
+            line?.flush()
             stopWriterAndJoin()
             releaseLocked()
             val open: StreamOpener = when (file) {
@@ -135,32 +136,26 @@ internal class JvmAudioEngine(
         }
     }
 
-    override fun play() {
-        synchronized(sync) {
-            val currentLine = line ?: return
-            val writerActive = writerJob?.isActive == true
-            paused = false
-            currentLine.start()
-            // a paused writer is still active and just waits on [paused]; only start a new one
-            // when there is none (e.g. right after load()) — otherwise nothing is ever written
-            if (!writerActive) startWriterLocked()
-            state.value = EngineState.Playing
-        }
+    override suspend fun play() = mutex.withLock {
+        val currentLine = line ?: return@withLock
+        val writerActive = writerJob?.isActive == true
+        paused = false
+        currentLine.start()
+        if (!writerActive) startWriterLocked()
+        state.value = EngineState.Playing
     }
 
-    override fun pause() = synchronized(sync) {
+    override suspend fun pause() = mutex.withLock {
         paused = true
         line?.stop()
         if (decoder != null) state.value = EngineState.Paused
     }
 
-    override fun stop() = synchronized(sync) {
-        // keep the reference so the next load can join it before replacing the decoder
+    override suspend fun stop() = mutex.withLock {
         generation++
-        // unblock any in-flight write() before cancelling, so the writer can observe cancellation
         line?.stop()
         line?.flush()
-        writerJob?.cancel()
+        stopWriterAndJoin()
         paused = false
         bytesWritten = 0L
         position.value = Duration.ZERO
@@ -190,7 +185,8 @@ internal class JvmAudioEngine(
     }
 
     override fun release() {
-        synchronized(sync) { releaseLocked() }
+        generation++
+        releaseLocked()
         scope.cancel()
     }
 
@@ -238,8 +234,10 @@ internal class JvmAudioEngine(
                     val written = currentLine.write(data, pendingOffset, data.size - pendingOffset)
                     if (written > 0) {
                         pendingOffset += written
-                        bytesWritten += written
-                        position.value = bytesToDuration(bytesWritten, format)
+                        if (generation == currentGeneration) {
+                            bytesWritten += written
+                            position.value = bytesToDuration(bytesWritten, format)
+                        }
                     }
                     if (pendingOffset >= data.size) {
                         pending = null

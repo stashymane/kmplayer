@@ -26,12 +26,12 @@ public interface AudioPlayer : AudioPlayerState, CoroutineScope, AutoCloseable {
     /** Plays [queue] from its current track.*/
     public suspend fun play(queue: AudioQueue)
 
-    public fun pause()
+    public suspend fun pause()
 
-    public fun resume()
+    public suspend fun resume()
 
     /** Stops playback and unloads the current audio. */
-    public fun stop()
+    public suspend fun stop()
 
     public suspend fun seekTo(position: Duration)
 

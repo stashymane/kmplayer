@@ -64,31 +64,33 @@ class PlayerViewModel(
         val wasCurrent = index == playlist.currentIndex.value
         playlist.removeAt(index)
         when {
-            playlist.items.value.isEmpty() -> player.stop()
+            playlist.items.value.isEmpty() -> viewModelScope.launch { player.stop() }
             wasCurrent -> viewModelScope.launch { player.play(queue) }
         }
     }
 
     fun clearPlaylist() {
         playlist.clear()
-        player.stop()
+        viewModelScope.launch { player.stop() }
     }
 
     fun togglePlayPause() {
-        when (state.value) {
-            PlayerState.Playing -> player.pause()
-            PlayerState.Paused, PlayerState.Buffering -> player.resume()
-            else -> {
-                if (playlist.currentIndex.value == null && items.value.isNotEmpty()) {
-                    playlist.select(0)
+        viewModelScope.launch {
+            when (state.value) {
+                PlayerState.Playing -> player.pause()
+                PlayerState.Paused, PlayerState.Buffering -> player.resume()
+                else -> {
+                    if (playlist.currentIndex.value == null && items.value.isNotEmpty()) {
+                        playlist.select(0)
+                    }
+                    player.play(queue)
                 }
-                viewModelScope.launch { player.play(queue) }
             }
         }
     }
 
     fun stop() {
-        player.stop()
+        viewModelScope.launch { player.stop() }
     }
 
     override fun onCleared() {

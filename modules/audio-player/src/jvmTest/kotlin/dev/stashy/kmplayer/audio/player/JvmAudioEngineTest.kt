@@ -184,6 +184,28 @@ class JvmAudioEngineTest {
     }
 
     /**
+     * Regression: stop() must reset the position even when a write was in flight — a stale
+     * writer woken by line.stop() used to overwrite the reset position with its byte count.
+     */
+    @Test
+    fun stopResetsPositionDespiteInFlightWrite() = runBlocking {
+        val line = FakeSourceDataLine()
+        val engine = engineWith(line)
+        engine.load(wavFile(durationMs = 2000))
+        engine.play()
+        // the engine's position advances per completed write() chunk, not per line byte
+        withTimeout(5.seconds) { while (engine.position.value <= 0.milliseconds) delay(10.milliseconds) }
+        assertTrue(engine.position.value > 0.milliseconds)
+
+        engine.stop()
+        assertEquals(EngineState.Idle, engine.state.value)
+        // give the stale in-flight writer a chance to clobber the reset position
+        delay(200.milliseconds)
+        assertEquals(0.milliseconds, engine.position.value)
+        engine.release()
+    }
+
+    /**
      * Fast scratching emits overlapping seeks; none may leave playback stopped or the track reset.
      * Regression: joining the writer before stopping the line could stall a seek until the UI gave
      * up, which looked like playback stopping at 0:00.

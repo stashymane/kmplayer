@@ -19,17 +19,20 @@ internal interface AudioEngine : AudioPlayerState {
     suspend fun load(file: AudioTrack)
 
     /** Starts or resumes playback. */
-    fun play()
+    suspend fun play()
 
     /** Pauses playback. */
-    fun pause()
+    suspend fun pause()
 
     /** Stops playback and resets position. */
-    fun stop()
+    suspend fun stop()
 
     /** Seeks to the specified [position] in the track. */
     suspend fun seekTo(position: Duration)
 
+    /**
+     * Tears down the engine.
+     */
     fun release()
 }
 
