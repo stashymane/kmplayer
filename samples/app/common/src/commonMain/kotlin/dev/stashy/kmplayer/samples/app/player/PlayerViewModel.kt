@@ -44,6 +44,14 @@ class PlayerViewModel(
         ::statusContentOf,
     ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(), StatusContent.Empty)
 
+    init {
+        viewModelScope.launch {
+            player.state.collect { state ->
+                if (state is PlayerState.Failed) println(state.cause.stackTraceToString())
+            }
+        }
+    }
+
     fun enqueue(track: SampleTrack, version: SampleTrackVersion) {
         val idle = state.value == PlayerState.Idle ||
                 state.value == PlayerState.Completed ||
