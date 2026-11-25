@@ -1,5 +1,6 @@
 import org.jetbrains.compose.ComposeExtension
 import org.jetbrains.compose.resources.ResourcesExtension
+import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
 
 plugins {
     alias(kotlinLibs.plugins.multiplatform)
@@ -16,6 +17,11 @@ kotlin {
     android {
         namespace = "dev.stashy.kmplayer.samples.loader"
         androidResources.enable = true
+    }
+
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs {
+        binaries.executable()
     }
 
     sourceSets {
@@ -38,7 +44,7 @@ kotlin {
 configure<ComposeExtension> {
     configure<ResourcesExtension> {
         packageOfResClass = "dev.stashy.kmplayer.samples.loader"
-        
+
         customDirectory(
             "commonMain",
             provider { layout.projectDirectory.dir("../data") },

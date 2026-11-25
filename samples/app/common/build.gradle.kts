@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
+
 plugins {
     alias(kotlinLibs.plugins.multiplatform)
     alias(kotlinLibs.plugins.composeCompiler)
@@ -13,6 +15,11 @@ kotlin {
     android {
         namespace = "dev.stashy.kmplayer.samples.app"
         androidResources.enable = true
+    }
+
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs {
+        binaries.executable()
     }
 
     sourceSets {
