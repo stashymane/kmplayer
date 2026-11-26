@@ -15,7 +15,7 @@ public open class StreamingAudioTrack(
     override val duration: Duration? = null,
     public val url: String? = null,
     public val supportsRanges: Boolean = false,
-    public val openStream: suspend (offset: Long) -> AudioStream,
+    public override val openStream: suspend (offset: Long) -> AudioStream,
 ) : AudioTrack {
     override fun toString(): String =
         "StreamingAudioFile($mimeType, length=$contentLength, ranges=$supportsRanges, url=$url)"

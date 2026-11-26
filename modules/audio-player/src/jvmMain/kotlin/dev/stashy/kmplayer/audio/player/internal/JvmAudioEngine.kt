@@ -5,7 +5,6 @@ import dev.stashy.kmplayer.audio.core.data.peekMimeType
 import dev.stashy.kmplayer.audio.core.stream.BufferingAudioStream
 import dev.stashy.kmplayer.audio.core.stream.bufferedStream
 import dev.stashy.kmplayer.audio.core.track.AudioTrack
-import dev.stashy.kmplayer.audio.core.track.BufferedAudioTrack
 import dev.stashy.kmplayer.audio.core.track.SegmentedAudioTrack
 import dev.stashy.kmplayer.audio.core.track.StreamingAudioTrack
 import dev.stashy.kmplayer.audio.player.UnsupportedAudioFormatException
@@ -15,7 +14,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import java.io.ByteArrayInputStream
 import java.io.PushbackInputStream
 import javax.sound.sampled.AudioFormat
 import javax.sound.sampled.AudioSystem
@@ -90,22 +88,17 @@ internal class JvmAudioEngine(
             line?.flush()
             stopWriterAndJoin()
             releaseLocked()
-            val open: StreamOpener = when (file) {
-                is BufferedAudioTrack -> { offset ->
-                    val from = offset.coerceIn(0L, file.bytes.size.toLong()).toInt()
-                    ByteArrayInputStream(file.bytes, from, file.bytes.size - from)
-                }
-
-                is StreamingAudioTrack -> {
-                    val stream = file.bufferedStream(
-                        scope,
-                        prefetch = config.buffering.whilePlaying,
-                    )
-                    bufferingStream = stream
-                    { offset ->
-                        stream.seekTo(offset)
-                        stream.asNonClosingInputStream()
-                    }
+            val stream = (file as? StreamingAudioTrack)?.bufferedStream(
+                scope,
+                prefetch = config.buffering.whilePlaying,
+            )
+            bufferingStream = stream
+            val open: StreamOpener = { offset ->
+                if (stream != null) {
+                    stream.seekTo(offset)
+                    stream.asNonClosingInputStream()
+                } else {
+                    file.openStream(offset).asNonClosingInputStream()
                 }
             }
 

@@ -5,7 +5,6 @@ package dev.stashy.kmplayer.audio.player.internal
 import dev.stashy.kmplayer.audio.core.stream.byteRate
 import dev.stashy.kmplayer.audio.core.stream.readAllBytes
 import dev.stashy.kmplayer.audio.core.track.AudioTrack
-import dev.stashy.kmplayer.audio.core.track.BufferedAudioTrack
 import dev.stashy.kmplayer.audio.core.track.SegmentedAudioTrack
 import dev.stashy.kmplayer.audio.core.track.StreamingAudioTrack
 import dev.stashy.kmplayer.audio.player.config.AudioPlayerConfig
@@ -129,28 +128,15 @@ internal class WebAudioEngine(
         if (startSegmentedStreaming(file, generation)) {
             // the MediaSource owns element.load() and appends data as it arrives
         } else {
-            when (file) {
-                is BufferedAudioTrack -> {
-                    objectUrl = file.bytes.toBlobUrl(file.mimeType)
-                    element.src = objectUrl!!
-                }
-
-                // fallback when the browser cannot stream this format through MediaSource
-                is SegmentedAudioTrack -> {
-                    val bytes = file.openStream(0).use { it.readAllBytes() }
-                    objectUrl = bytes.toBlobUrl(file.mimeType)
-                    element.src = objectUrl!!
-                }
-
-                is StreamingAudioTrack -> {
-                    if (file.url != null) {
-                        element.src = file.url!!
-                    } else {
-                        val bytes = file.openStream(0).use { it.readAllBytes() }
-                        objectUrl = bytes.toBlobUrl(file.mimeType)
-                        element.src = objectUrl!!
-                    }
-                }
+            // a directly playable URL is handed to the browser as-is; anything else is read
+            // fully into a blob. A SegmentedAudioTrack's url is its manifest, so it always blobs.
+            val directUrl = (file as? StreamingAudioTrack)?.url?.takeIf { file !is SegmentedAudioTrack }
+            if (directUrl != null) {
+                element.src = directUrl
+            } else {
+                val bytes = file.openStream(0).use { it.readAllBytes() }
+                objectUrl = bytes.toBlobUrl(file.mimeType)
+                element.src = objectUrl!!
             }
             if (generation != loadGeneration) return
             element.load()
