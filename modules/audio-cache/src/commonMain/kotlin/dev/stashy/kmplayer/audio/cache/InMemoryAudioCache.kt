@@ -30,8 +30,8 @@ public class InMemoryAudioCache(
         storedBytes += data.size
         while (storedBytes > maxBytes && entries.isNotEmpty()) {
             val eldest = entries.entries.first()
-            entries.remove(eldest.key)
             storedBytes -= eldest.value.size
+            entries.remove(eldest.key)
         }
     }
 

@@ -88,8 +88,9 @@ private fun String.asDocumentUrl(): String {
         (scheme + 3 until length).firstOrNull { this[it] == '/' }
     } ?: return this
     val fileEnd = indexOfAny(charArrayOf('?', '#')).takeIf { it > authorityEnd } ?: length
-    val hasFileComponent = lastIndexOf('/', fileEnd - 1) > authorityEnd
-    return if (hasFileComponent) this else substring(0, fileEnd) + "/" + substring(fileEnd)
+    val path = substring(authorityEnd + 1, fileEnd)
+    if (path.isEmpty() || path.endsWith('/')) return this
+    return if ('.' in path.substringAfterLast('/')) this else substring(0, fileEnd) + "/" + substring(fileEnd)
 }
 
 /**

@@ -58,9 +58,9 @@ internal class RealMseSession : MseSession {
     override var duration: Double
         get() = runCatching { media.duration }.getOrDefault(Double.NaN)
         set(value) {
-            if (readyState == "open")
-                media.duration = value
-            0
+            if (readyState == "open") {
+                val _ = runCatching { media.duration = value }
+            }
         }
 
     override fun endOfStream() {
