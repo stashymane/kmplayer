@@ -5,7 +5,7 @@ jvm-target = "17"
 mavenPublish = "0.37.0"
 dokka = "2.3.0"
 
-standard = "20261118.603dbbe-SNAPSHOT"
+standard = "20261126.0d9969c-SNAPSHOT"
 
 jlayer = "1.0.1"
 media3 = "1.11.1"
