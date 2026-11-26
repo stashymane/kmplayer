@@ -53,16 +53,10 @@ internal class JvmAudioEngine(
         field = MutableStateFlow<Duration?>(null)
 
 
-    override val volumeState: StateFlow<Float>
-        field = MutableStateFlow(1f)
+    private val volumeControl = VolumeControl { value -> line?.let { applyGain(it, value) } }
 
-    override var volume: Float
-        get() = volumeState.value
-        set(value) {
-            val coerced = value.coerceIn(0f, 1f)
-            volumeState.value = coerced
-            line?.let { applyGain(it, coerced) }
-        }
+    override val volumeState: StateFlow<Float> by volumeControl::state
+    override var volume: Float by volumeControl::volume
 
     private var decoder: PcmDecoder? = null
     private var line: SourceDataLine? = null

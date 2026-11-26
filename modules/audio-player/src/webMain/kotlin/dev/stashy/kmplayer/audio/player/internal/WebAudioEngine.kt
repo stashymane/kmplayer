@@ -38,16 +38,10 @@ internal class WebAudioEngine(
     override val duration: StateFlow<Duration?>
         field = MutableStateFlow<Duration?>(null)
 
-    override val volumeState: StateFlow<Float>
-        field = MutableStateFlow(1f)
+    private val volumeControl = VolumeControl { value -> element.volume = value.toDouble() }
 
-    override var volume: Float
-        get() = volumeState.value
-        set(value) {
-            val coerced = value.coerceIn(0f, 1f)
-            volumeState.value = coerced
-            element.volume = coerced.toDouble()
-        }
+    override val volumeState: StateFlow<Float> by volumeControl::state
+    override var volume: Float by volumeControl::volume
 
     private var objectUrl: String? = null
     private var loaded = false
@@ -57,6 +51,11 @@ internal class WebAudioEngine(
     private var segmentedPlayback: SegmentedMediaSourcePlayback? = null
 
     init {
+        scope.startPositionTracker(
+            POSITION_TICK,
+            enabled = { state.value == EngineState.Playing },
+            onTick = ::updatePosition,
+        )
         element.preload =
             if (config.buffering.whilePlaying > Duration.ZERO || config.buffering.whilePaused > Duration.ZERO) {
                 "auto"
@@ -64,8 +63,7 @@ internal class WebAudioEngine(
                 "none"
             }
         element.addEventListener("volumechange") {
-            // external volume changes (element.volume set from outside) are reported back
-            volumeState.value = element.volume.toFloat()
+            volumeControl.reportExternal(element.volume.toFloat())
         }
         element.addEventListener("playing") {
             if (!loaded) return@addEventListener
@@ -107,12 +105,6 @@ internal class WebAudioEngine(
             cancelWaiting()
             val code = element.error?.code ?: -1
             state.value = EngineState.Error(PlaybackException("Media error (code $code)"))
-        }
-        scope.launch {
-            while (isActive) {
-                delay(POSITION_TICK)
-                if (state.value == EngineState.Playing) updatePosition()
-            }
         }
     }
 

@@ -18,13 +18,9 @@ import dev.stashy.kmplayer.audio.core.stream.bufferedStream
 import dev.stashy.kmplayer.audio.core.track.AudioTrack
 import dev.stashy.kmplayer.audio.core.track.StreamingAudioTrack
 import dev.stashy.kmplayer.audio.player.config.AudioPlayerConfig
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -46,26 +42,13 @@ internal class AndroidAudioEngine(
     override val duration: StateFlow<Duration?>
         field = MutableStateFlow<Duration?>(null)
 
+    private val volumeControl = VolumeControl { value -> handler.post { player.volume = value } }
 
-    override val volumeState: StateFlow<Float>
-        field = MutableStateFlow(1f)
-
-    override var volume: Float
-        get() = volumeState.value
-        set(value) {
-            val coerced = value.coerceIn(0f, 1f)
-            volumeState.value = coerced
-            handler.post { player.volume = coerced }
-        }
-
-    private val ticker = object : Runnable {
-        override fun run() {
-            updatePositionAndDuration()
-            handler.postDelayed(this, POSITION_TICK_MS)
-        }
-    }
+    override val volumeState: StateFlow<Float> by volumeControl::state
+    override var volume: Float by volumeControl::volume
 
     init {
+        scope.startPositionTracker(POSITION_TICK_MS.milliseconds, onTick = ::updatePositionAndDuration)
         player.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 state.value = when (playbackState) {
@@ -99,10 +82,9 @@ internal class AndroidAudioEngine(
             }
 
             override fun onVolumeChanged(volume: Float) {
-                volumeState.value = volume
+                volumeControl.reportExternal(volume)
             }
         })
-        handler.post(ticker)
     }
 
     override suspend fun load(file: AudioTrack) {
@@ -155,7 +137,6 @@ internal class AndroidAudioEngine(
     }
 
     override fun release() {
-        handler.removeCallbacks(ticker)
         bufferingStream?.close()
         bufferingStream = null
         scope.cancel()
