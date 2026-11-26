@@ -19,6 +19,9 @@ permissions:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    env:
+      GITHUB_ACTOR: ${{ github.repository_owner }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -42,7 +45,4 @@ jobs:
         run: ./gradlew publishToMavenLocal -Pversion=${{ steps.version.outputs.version }}
 
       - name: Publish to GitHub Packages
-        env:
-          ORG_GRADLE_PROJECT_githubPackagesUsername: ${{ github.repository_owner }}
-          ORG_GRADLE_PROJECT_githubPackagesPassword: ${{ secrets.GITHUB_TOKEN }}
         run: ./gradlew publishAllPublicationsToGithubPackagesRepository -Pversion=${{ steps.version.outputs.version }}

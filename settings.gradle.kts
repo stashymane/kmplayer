@@ -1,3 +1,5 @@
+import settings.githubPackages
+
 rootProject.name = "kmplayer"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
@@ -8,13 +10,12 @@ pluginManagement {
     }
 
     includeBuild("conventions")
+    includeBuild("conventions/settings-plugin")
 }
 
-val githubUser = with(providers) {
-    gradleProperty("gpr.user").orElse(environmentVariable("GITHUB_ACTOR"))
-}
-val githubToken = with(providers) {
-    gradleProperty("gpr.key").orElse(environmentVariable("GITHUB_TOKEN"))
+plugins {
+    id("settings.githubPackages")
+    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
 dependencyResolutionManagement {
@@ -29,18 +30,7 @@ dependencyResolutionManagement {
         }
         mavenCentral()
 
-        githubUser.orNull?.let { user ->
-            githubToken.orNull?.let { key ->
-                maven {
-                    name = "githubPackages"
-                    url = uri("https://maven.pkg.github.com/stashymane/standard")
-                    credentials {
-                        username = user
-                        password = key
-                    }
-                }
-            }
-        }
+        githubPackages("stashymane/standard")
     }
 
     versionCatalogs {
@@ -57,10 +47,6 @@ dependencyResolutionManagement {
             from(files("gradle/android.versions.toml"))
         }
     }
-}
-
-plugins {
-    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
 include(
