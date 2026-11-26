@@ -1,190 +1,226 @@
-@file:OptIn(ExperimentalWasmJsInterop::class)
-
 package dev.stashy.kmplayer.audio.player.internal
 
+import dev.stashy.kmplayer.audio.core.stream.BufferingAudioStream
+import dev.stashy.kmplayer.audio.core.stream.bufferedStream
+import dev.stashy.kmplayer.audio.core.stream.byteRate
 import dev.stashy.kmplayer.audio.core.track.SegmentedAudioTrack
+import dev.stashy.kmplayer.audio.core.track.StreamingAudioTrack
+import dev.stashy.kmplayer.audio.player.config.BufferingConfig
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.khronos.webgl.Int8Array
 import org.khronos.webgl.toInt8Array
 import org.w3c.dom.HTMLAudioElement
-import org.w3c.dom.mediasource.MediaSource
-import org.w3c.dom.mediasource.SourceBuffer
-import org.w3c.dom.url.URL
+import kotlin.math.roundToLong
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
- * Streams a [SegmentedAudioTrack] into a [MediaSource], appending chunks as they arrive so
- * playback can start after the first part of the first segment instead of the whole track.
+ * Streams a [StreamingAudioTrack] into a [MseSession] through a [BufferingAudioStream], which
+ * buffers ahead of the playhead.
  */
 internal class SegmentedMediaSourcePlayback(
     private val element: HTMLAudioElement,
     private val scope: CoroutineScope,
+    private val buffering: BufferingConfig,
     private val onError: (Throwable) -> Unit,
+    private val sessionFactory: () -> MseSession = { RealMseSession() },
 ) {
-    private var source: MediaSource? = null
-    private var buffer: SourceBuffer? = null
+    private var session: MseSession? = null
+    private var buffer: MseBuffer? = null
     private var appendJob: Job? = null
-    private var objectUrl: String? = null
-    private var track: SegmentedAudioTrack? = null
+    private var track: StreamingAudioTrack? = null
+    private var stream: BufferingAudioStream? = null
     private var pendingStart: Duration? = null
 
-    fun load(track: SegmentedAudioTrack) {
+    private val appendMutex = Mutex()
+
+    private var appendGeneration = 0L
+
+    /**
+     * Timestamp for the next append sequence, set on seeks.
+     */
+    private var pendingTimestampOffset: Double? = null
+
+    private var rate = 0.0
+
+    private var fullDuration = 0.0
+
+    suspend fun load(track: StreamingAudioTrack) {
         stop()
         this.track = track
         pendingStart = Duration.ZERO
-        createSource(track)
+        rate = (track as? SegmentedAudioTrack)?.byteRate ?: track.byteRate()
+                ?: throw IllegalArgumentException("MSE playback needs a known byte rate (contentLength + duration)")
+        fullDuration = track.duration?.inWholeMilliseconds?.div(1000.0)
+            ?: track.contentLength?.div(rate)
+                    ?: 0.0
+        stream = track.bufferedStream(
+            scope,
+            prefetch = buffering.whilePlaying,
+        )
+        createSource()
     }
 
-    fun seekTo(position: Duration) {
-        val current = track ?: return
+    suspend fun seekTo(position: Duration) {
         val sourceBuffer = buffer
         if (sourceBuffer == null) {
             pendingStart = position
             element.currentTime = position.seconds()
             return
         }
+        val offset = (position.seconds() * rate).roundToLong()
         if (isBuffered(sourceBuffer, position)) {
             element.currentTime = position.seconds()
+            stream?.playhead = offset
             return
         }
-        launchAppend { restart(current, position) }
+        appendGeneration++
+        appendJob?.cancel()
+        pendingTimestampOffset = position.seconds()
+        appendMutex.withLock {
+            val currentStream = stream ?: return@withLock
+            currentStream.seekTo(offset)
+            currentStream.playhead = offset
+            sourceBuffer.awaitAppendDone()
+            // clear a possibly stuck PARSING_MEDIA_SEGMENT before the new append job starts
+            sourceBuffer.abort()
+            session?.let { reopenIfEnded(it, sourceBuffer) }
+        }
+        element.currentTime = position.seconds()
+        launchAppend { generation -> appendLoop(generation) }
     }
 
     fun stop() {
+        appendGeneration++
         appendJob?.cancel()
         appendJob = null
+        stream?.close()
+        session?.detach()
         buffer = null
-        source = null
+        session = null
         track = null
+        stream = null
         pendingStart = null
-        objectUrl?.let { runCatching { URL.revokeObjectURL(it) } }
-        objectUrl = null
+        pendingTimestampOffset = null
     }
 
-    private fun createSource(track: SegmentedAudioTrack) {
-        val media = MediaSource()
-        source = media
-        media.addEventListener("sourceopen", {
-            // appending to an ended MediaSource reopens it, which also fires sourceopen
-            if (buffer != null) return@addEventListener
-            val current = source ?: return@addEventListener
-            val sourceBuffer = runCatching { current.addSourceBuffer(track.mimeType.value) }
+    private fun createSource() {
+        val media = sessionFactory()
+        session = media
+        media.onSourceOpen {
+            if (buffer != null) return@onSourceOpen
+            val current = session ?: return@onSourceOpen
+            val sourceBuffer = runCatching { current.addSourceBuffer(track?.mimeType?.value ?: "audio/mpeg") }
                 .getOrElse { cause ->
                     onError(cause)
-                    return@addEventListener
+                    return@onSourceOpen
                 }
             buffer = sourceBuffer
-            current.duration = track.duration.seconds()
-            launchAppend { appendFromStart(track, current) }
-        })
-        objectUrl = URL.createObjectURL(media)
-        element.src = objectUrl!!
-        element.load()
+            sourceBuffer.setSequenceMode()
+            setDuration(current, fullDuration)
+            launchAppend { generation -> appendLoop(generation) }
+        }
+        media.attachTo(element)
     }
 
-    private suspend fun appendFromStart(track: SegmentedAudioTrack, media: MediaSource) {
-        val start = pendingStart ?: Duration.ZERO
+    private suspend fun appendLoop(generation: Long) {
+        val currentStream = stream ?: return
+        val media = session ?: return
+        val sourceBuffer = buffer ?: return
+        val start = pendingStart
         pendingStart = null
-        val sourceBuffer = buffer ?: return
-        element.currentTime = start.seconds()
-        appendFrom(track, locate(track, start).first, sourceBuffer)
-        endSource(media)
-    }
-
-    private suspend fun restart(track: SegmentedAudioTrack, position: Duration) {
-        val media = source ?: return
-        val sourceBuffer = buffer ?: return
-        element.currentTime = position.seconds()
-        appendFrom(track, locate(track, position).first, sourceBuffer)
-        endSource(media)
-    }
-
-    /**
-     * Appends [from] onwards, leaving already buffered ranges untouched and skipping segments
-     * that are still buffered, so seeking back keeps existing audio instead of refetching it.
-     */
-    private suspend fun appendFrom(track: SegmentedAudioTrack, from: Int, sourceBuffer: SourceBuffer) {
-        val chunk = ByteArray(APPEND_CHUNK)
-        var start = track.segments.take(from).fold(Duration.ZERO) { total, segment -> total + segment.duration }
-        for (index in from until track.segments.size) {
-            currentCoroutineContext().ensureActive()
-            val end = start + track.segments[index].duration
-            if (!isBuffered(sourceBuffer, start, end)) {
-                prepareOffset(sourceBuffer, start)
-                track.openSegment(index).use { stream ->
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val read = stream.readAtMostTo(chunk, 0, chunk.size)
-                        if (read < 0) break
-                        if (read > 0) append(sourceBuffer, if (read == chunk.size) chunk else chunk.copyOf(read))
-                    }
+        if (start != null && start > Duration.ZERO) {
+            val offset = (start.seconds() * rate).roundToLong()
+            currentStream.seekTo(offset)
+            currentStream.playhead = offset
+            pendingTimestampOffset = start.seconds()
+            element.currentTime = start.seconds()
+        }
+        while (currentCoroutineContext().isActive && isCurrent(generation)) {
+            val paused = element.paused
+            currentStream.prefetchAhead = if (paused) buffering.whilePaused else buffering.whilePlaying
+            currentStream.playhead = (element.currentTime * rate).roundToLong()
+            val target = currentStream.prefetchAhead.inWholeMilliseconds / 1000.0
+            if (currentStream.position / rate - currentStream.playhead / rate > target) {
+                delay(APPEND_POLL)
+                continue
+            }
+            val chunk = ByteArray(APPEND_CHUNK)
+            val read = currentStream.readAtMostTo(chunk, 0, chunk.size)
+            if (!isCurrent(generation)) return
+            if (read < 0) {
+                appendMutex.withLock {
+                    if (isCurrent(generation)) endSource(media)
                 }
+                return
             }
-            start = end
+            if (read == 0) {
+                delay(APPEND_POLL)
+                continue
+            }
+            appendMutex.withLock {
+                if (!isCurrent(generation)) return@withLock
+                sourceBuffer.awaitAppendDone()
+                reopenIfEnded(media, sourceBuffer)
+                val sequenceStart = pendingTimestampOffset
+                if (sequenceStart != null) {
+                    pendingTimestampOffset = null
+                    setTimestampOffset(media, sourceBuffer, sequenceStart)
+                }
+                // sequence mode places every append continuously after the previous one; skipping
+                // an append would leave a permanent hole, so never skip
+                sourceBuffer.append(chunk.copyOfRange(0, read).toInt8Array())
+                sourceBuffer.awaitAppendDone()
+            }
         }
+    }
+
+    /** An empty append reopens a MediaSource that was ended. */
+    private suspend fun reopenIfEnded(media: MseSession, sourceBuffer: MseBuffer) {
+        if (media.readyState != "ended") return
+        sourceBuffer.append(Int8Array(0))
+        sourceBuffer.awaitAppendDone()
+        setDuration(media, fullDuration)
     }
 
     /**
-     * Resets the parser and aligns the next append with [start]. An empty append first reopens
-     * an ended MediaSource, since [SourceBuffer.abort] requires the "open" state.
+     * Sets the timestamp offset, retrying while the parser is still busy: Chrome can fire updateend
+     * (and read `updating == false`) before the append state leaves PARSING_MEDIA_SEGMENT, and the
+     * setter throws in that state.
      */
-    private suspend fun prepareOffset(sourceBuffer: SourceBuffer, start: Duration) {
-        while (sourceBuffer.updating) delay(APPEND_POLL)
-        if (source?.let(::mediaState) == "ended") {
-            sourceBuffer.appendBuffer(Int8Array(0))
-            while (sourceBuffer.updating) delay(APPEND_POLL)
+    private suspend fun setTimestampOffset(media: MseSession, sourceBuffer: MseBuffer, seconds: Double) {
+        while (media.readyState != "closed") {
+            sourceBuffer.awaitAppendDone()
+            if (sourceBuffer.trySetTimestampOffset(seconds)) return
+            // Chrome can leave the append state in PARSING_MEDIA_SEGMENT (with updating == false)
+            // even after updateend; abort() is what actually resets it
+            sourceBuffer.abort()
+            delay(APPEND_POLL)
         }
-        val _ = runCatching { sourceBuffer.abort() }
-        sourceBuffer.timestampOffset = start.seconds()
     }
 
-    private suspend fun append(sourceBuffer: SourceBuffer, bytes: ByteArray) {
-        while (sourceBuffer.updating) delay(APPEND_POLL)
-        sourceBuffer.appendBuffer(bytes.toInt8Array())
-        while (sourceBuffer.updating) delay(APPEND_POLL)
+    private fun endSource(media: MseSession) {
+        if (media.readyState != "open") return
+        setDuration(media, fullDuration)
+        media.endOfStream()
     }
 
-    private fun endSource(media: MediaSource) {
-        if (mediaState(media) == "open") endOfStream(media)
+    private fun setDuration(media: MseSession, seconds: Double) {
+        media.duration = seconds
     }
 
-    private fun isBuffered(sourceBuffer: SourceBuffer, start: Duration, end: Duration): Boolean {
-        val from = start.seconds()
-        val to = end.seconds()
-        val ranges = sourceBuffer.buffered
-        for (index in 0 until ranges.length) {
-            if (ranges.start(index) <= from + BUFFER_EPSILON && ranges.end(index) >= to - BUFFER_EPSILON) {
-                return true
-            }
-        }
-        return false
-    }
-
-    private fun isBuffered(sourceBuffer: SourceBuffer, position: Duration): Boolean {
+    private fun isBuffered(sourceBuffer: MseBuffer, position: Duration): Boolean {
         val seconds = position.seconds()
-        val ranges = sourceBuffer.buffered
-        for (index in 0 until ranges.length) {
-            if (seconds >= ranges.start(index) && seconds < ranges.end(index)) return true
-        }
-        return false
+        return sourceBuffer.bufferedRanges.any { seconds >= it.start && seconds < it.endInclusive }
     }
 
-    private fun locate(track: SegmentedAudioTrack, position: Duration): Pair<Int, Duration> {
-        var start = Duration.ZERO
-        track.segments.forEachIndexed { index, segment ->
-            val end = start + segment.duration
-            if (position < end) return index to start
-            start = end
-        }
-        return (track.segments.size - 1).coerceAtLeast(0) to start
-    }
-
-    private fun launchAppend(block: suspend () -> Unit) {
-        appendJob?.cancel()
+    private fun launchAppend(block: suspend (Long) -> Unit) {
+        val generation = ++appendGeneration
         appendJob = scope.launch {
             try {
-                block()
+                block(generation)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -193,19 +229,13 @@ internal class SegmentedMediaSourcePlayback(
         }
     }
 
+    private fun isCurrent(generation: Long): Boolean = generation == appendGeneration
+
     private fun Duration.seconds(): Double = inWholeMilliseconds / 1000.0
 
     private companion object {
         val APPEND_POLL = 10.milliseconds
 
-        /** Tolerance when deciding whether a segment's whole time range is already buffered. */
-        const val BUFFER_EPSILON = 0.01
         const val APPEND_CHUNK = 64 * 1024
     }
 }
-
-@JsFun("(media) => media.endOfStream()")
-private external fun endOfStream(media: MediaSource)
-
-@JsFun("(media) => media.readyState")
-private external fun mediaState(media: MediaSource): String

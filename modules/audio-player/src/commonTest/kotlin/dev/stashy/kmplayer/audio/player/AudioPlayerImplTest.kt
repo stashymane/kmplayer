@@ -9,6 +9,7 @@ import dev.stashy.kmplayer.audio.core.stream.AudioStream
 import dev.stashy.kmplayer.audio.core.stream.ByteArrayAudioStream
 import dev.stashy.kmplayer.audio.core.track.AudioTrack
 import dev.stashy.kmplayer.audio.core.track.BufferedAudioTrack
+import dev.stashy.kmplayer.audio.player.config.AudioPlayerConfig
 import dev.stashy.kmplayer.audio.player.internal.AudioEngine
 import dev.stashy.kmplayer.audio.player.internal.AudioPlayerImpl
 import dev.stashy.kmplayer.audio.player.internal.EngineState
@@ -400,6 +401,28 @@ class AudioPlayerImplTest {
         advanceUntilIdle()
         assertEquals(null, engine.loadedFile)
         assertEquals(PlayerState.Idle, player.state.value)
+        player.close()
+    }
+
+    @Test
+    fun exposesCreationConfig() = runTest {
+        val config = AudioPlayerConfig().apply {
+            buffering {
+                whilePlaying = 5.seconds
+                tracksAhead = 3
+            }
+        }
+        val player = AudioPlayerImpl(this, FakeEngine(), config)
+        assertSame(config, player.config)
+        assertEquals(5.seconds, player.config.buffering.whilePlaying)
+        assertEquals(3, player.config.buffering.tracksAhead)
+        player.close()
+    }
+
+    @Test
+    fun hasDefaultConfigWhenNoneGiven() = runTest {
+        val player = AudioPlayerImpl(this, FakeEngine())
+        assertEquals(1, player.config.buffering.tracksAhead)
         player.close()
     }
 }

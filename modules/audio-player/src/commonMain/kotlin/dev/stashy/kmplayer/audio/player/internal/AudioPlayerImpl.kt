@@ -2,6 +2,7 @@ package dev.stashy.kmplayer.audio.player.internal
 
 import dev.stashy.kmplayer.audio.core.track.AudioTrack
 import dev.stashy.kmplayer.audio.player.*
+import dev.stashy.kmplayer.audio.player.config.AudioPlayerConfig
 import dev.stashy.standard.coroutine.runCatchingSuspend
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,6 +14,7 @@ import kotlin.time.Duration
 internal class AudioPlayerImpl(
     parentScope: CoroutineScope,
     private val engine: AudioEngine,
+    override val config: AudioPlayerConfig = AudioPlayerConfig(),
 ) : AudioPlayer, AudioPlayerState by engine {
     private val job = SupervisorJob(parentScope.coroutineContext.job)
     override val coroutineContext: CoroutineContext = parentScope.coroutineContext + job

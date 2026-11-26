@@ -2,11 +2,13 @@
 
 package dev.stashy.kmplayer.audio.player.internal
 
+import dev.stashy.kmplayer.audio.core.stream.byteRate
 import dev.stashy.kmplayer.audio.core.stream.readAllBytes
 import dev.stashy.kmplayer.audio.core.track.AudioTrack
 import dev.stashy.kmplayer.audio.core.track.BufferedAudioTrack
 import dev.stashy.kmplayer.audio.core.track.SegmentedAudioTrack
 import dev.stashy.kmplayer.audio.core.track.StreamingAudioTrack
+import dev.stashy.kmplayer.audio.player.config.AudioPlayerConfig
 import kotlinx.browser.document
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,7 +24,9 @@ import kotlin.time.Duration.Companion.milliseconds
  * to the browser directly (native progressive streaming, instant playback); other files
  * are served from a blob object URL.
  */
-internal class WebAudioEngine : AudioEngine {
+internal class WebAudioEngine(
+    private val config: AudioPlayerConfig = AudioPlayerConfig(),
+) : AudioEngine {
     private val element = document.createElement("audio") as HTMLAudioElement
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
@@ -54,6 +58,12 @@ internal class WebAudioEngine : AudioEngine {
     private var segmentedPlayback: SegmentedMediaSourcePlayback? = null
 
     init {
+        element.preload =
+            if (config.buffering.whilePlaying > Duration.ZERO || config.buffering.whilePaused > Duration.ZERO) {
+                "auto"
+            } else {
+                "none"
+            }
         element.addEventListener("volumechange") {
             // external volume changes (element.volume set from outside) are reported back
             volumeState.value = element.volume.toFloat()
@@ -152,12 +162,15 @@ internal class WebAudioEngine : AudioEngine {
         state.value = EngineState.Buffering
     }
 
-    private fun startSegmentedStreaming(file: AudioTrack, generation: Long): Boolean {
-        if (file !is SegmentedAudioTrack) return false
+    private suspend fun startSegmentedStreaming(file: AudioTrack, generation: Long): Boolean {
+        if (file !is StreamingAudioTrack) return false
         if (!MediaSource.isTypeSupported(file.mimeType.value)) return false
-        val playback = SegmentedMediaSourcePlayback(element, scope) { cause ->
+        // MSE playback maps byte offsets to the timeline, which needs a known byte rate
+        val rate = (file as? SegmentedAudioTrack)?.byteRate ?: file.byteRate()
+        if (rate == null || rate <= 0) return false
+        val playback = SegmentedMediaSourcePlayback(element, scope, config.buffering, onError = { cause ->
             if (loaded && generation == loadGeneration) state.value = EngineState.Error(cause)
-        }
+        })
         playback.load(file)
         segmentedPlayback = playback
         return true
@@ -263,4 +276,4 @@ internal class WebAudioEngine : AudioEngine {
     }
 }
 
-internal actual fun createAudioEngine(): AudioEngine = WebAudioEngine()
+internal actual fun createAudioEngine(config: AudioPlayerConfig): AudioEngine = WebAudioEngine(config)

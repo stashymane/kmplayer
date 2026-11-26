@@ -33,7 +33,9 @@ private val POSITION_POLL_INTERVAL = 250.milliseconds
  */
 fun main(args: Array<String>) = runBlocking {
     val scope = CoroutineScope(Dispatchers.Default + Job())
-    val player = AudioPlayer(scope)
+    val player = AudioPlayer(scope) {
+        buffering { tracksAhead = 1 }
+    }
 
     val loader = AudioLoader(
         sampleResourceLoader(),
@@ -45,7 +47,7 @@ fun main(args: Array<String>) = runBlocking {
         SampleSources.TRACKS.flatMap { track -> track.versions.map { (_, source) -> source } }
     }
     val playlist = AudioPlaylist(sources)
-    val queue = playlist.asQueue(player, loader, preloadAhead = 1)
+    val queue = playlist.asQueue(player, loader)
 
     scope.launch {
         playlist.currentIndex.collect { index ->

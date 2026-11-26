@@ -15,13 +15,13 @@ import kotlin.coroutines.CoroutineContext
 import kotlin.math.min
 
 /**
- * Adapts this [AudioPlaylist] to an [AudioQueue] for the given [player].
+ * Adapts this [AudioPlaylist] to an [AudioQueue] for the given [player], preloading
+ * [player]'s [dev.stashy.kmplayer.audio.player.config.BufferingConfig.tracksAhead] tracks ahead.
  */
 public fun AudioPlaylist.asQueue(
     player: AudioPlayer,
     loader: AudioLoader,
-    preloadAhead: Int = 0,
-): AudioQueue = PlaylistAudioQueue(this, player, loader, preloadAhead)
+): AudioQueue = PlaylistAudioQueue(this, player, loader, player.config.buffering.tracksAhead)
 
 internal class PlaylistAudioQueue(
     val playlist: AudioPlaylist,

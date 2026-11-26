@@ -7,7 +7,13 @@ coroutine-based, composable API.
 
 ```kotlin
 val scope = CoroutineScope(Dispatchers.Default + Job())
-val player = AudioPlayer(scope)
+val player = AudioPlayer(scope) {
+    buffering {
+        whilePlaying = 30.seconds // keep this much of the track buffered while playing
+        whilePaused = 10.seconds  // keep this much buffered while paused
+        tracksAhead = 1           // buffer this many upcoming queue tracks in advance
+    }
+}
 
 val loader = HttpClient().asAudioLoader().cached() // Uses a Ktor HttpClient as a loader (with track/segment cache)
 

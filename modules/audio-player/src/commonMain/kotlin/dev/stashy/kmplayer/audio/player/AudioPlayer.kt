@@ -1,6 +1,7 @@
 package dev.stashy.kmplayer.audio.player
 
 import dev.stashy.kmplayer.audio.core.track.AudioTrack
+import dev.stashy.kmplayer.audio.player.config.AudioPlayerConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.coroutines.CoroutineContext
@@ -10,6 +11,9 @@ import kotlin.time.Duration
  * Player for [AudioTrack]s and [AudioQueue]s.
  */
 public interface AudioPlayer : AudioPlayerState, CoroutineScope, AutoCloseable {
+    /** The configuration this player was created with. */
+    public val config: AudioPlayerConfig
+
     override val position: StateFlow<Duration>
     override val duration: StateFlow<Duration?>
     override val volumeState: StateFlow<Float>
@@ -38,10 +42,13 @@ public interface AudioPlayer : AudioPlayerState, CoroutineScope, AutoCloseable {
     override val coroutineContext: CoroutineContext
 
     public companion object {
-        /** Creates an [AudioPlayer] running in [scope]. */
-        public operator fun invoke(scope: CoroutineScope): AudioPlayer = createAudioPlayer(scope)
+        /** Creates an [AudioPlayer] running in [scope], configured by [config]. */
+        public operator fun invoke(
+            scope: CoroutineScope,
+            config: AudioPlayerConfig.() -> Unit = {},
+        ): AudioPlayer = createAudioPlayer(scope, AudioPlayerConfig().apply(config))
     }
 }
 
 /** Platform factory behind [AudioPlayer.invoke]. */
-internal expect fun createAudioPlayer(scope: CoroutineScope): AudioPlayer
+internal expect fun createAudioPlayer(scope: CoroutineScope, config: AudioPlayerConfig): AudioPlayer

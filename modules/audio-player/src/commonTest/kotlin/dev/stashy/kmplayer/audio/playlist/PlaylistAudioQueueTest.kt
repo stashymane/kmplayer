@@ -3,11 +3,20 @@
 package dev.stashy.kmplayer.audio.playlist
 
 import dev.stashy.kmplayer.audio.core.data.AudioSource
+import dev.stashy.kmplayer.audio.core.track.AudioTrack
+import dev.stashy.kmplayer.audio.player.AudioPlayer
+import dev.stashy.kmplayer.audio.player.config.AudioPlayerConfig
+import dev.stashy.kmplayer.audio.player.internal.AudioEngine
+import dev.stashy.kmplayer.audio.player.internal.AudioPlayerImpl
+import dev.stashy.kmplayer.audio.player.internal.EngineState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.*
+import kotlin.time.Duration
 
 /** [PlaylistAudioQueue] behavior: navigation loads on demand, preload-ahead windows, source-keyed cache. */
 class PlaylistAudioQueueTest {
@@ -187,5 +196,36 @@ class PlaylistAudioQueueTest {
 
         assertEquals(2, loader.loaded.count { it == url(1) })
         queue.close()
+    }
+
+    private class FakeEngine : AudioEngine {
+        override val state: StateFlow<EngineState> = MutableStateFlow(EngineState.Idle)
+        override val position: StateFlow<Duration> = MutableStateFlow(Duration.ZERO)
+        override val duration: StateFlow<Duration?> = MutableStateFlow(null)
+        override val volumeState: StateFlow<Float> = MutableStateFlow(1f)
+        override var volume: Float = 1f
+        override suspend fun load(file: AudioTrack) {}
+        override suspend fun play() {}
+        override suspend fun pause() {}
+        override suspend fun stop() {}
+        override suspend fun seekTo(position: Duration) {}
+        override fun release() {}
+    }
+
+    private fun playerWithTracksAhead(scope: CoroutineScope, tracksAhead: Int): AudioPlayer {
+        val config = AudioPlayerConfig().apply { buffering { this.tracksAhead = tracksAhead } }
+        return AudioPlayerImpl(scope, FakeEngine(), config)
+    }
+
+    @Test
+    fun asQueueUsesPlayerConfiguredTracksAhead() = runTest {
+        val loader = FakeLoader()
+        val player = playerWithTracksAhead(this, tracksAhead = 2)
+        val queue = AudioPlaylist(listOf(url(1), url(2), url(3), url(4))).asQueue(player, loader)
+
+        queue.peek()
+        advanceUntilIdle()
+        assertEquals(listOf(url(1), url(2), url(3)), loader.loaded)
+        player.close()
     }
 }

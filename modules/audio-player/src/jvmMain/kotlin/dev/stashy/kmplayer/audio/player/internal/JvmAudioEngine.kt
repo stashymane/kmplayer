@@ -2,11 +2,14 @@ package dev.stashy.kmplayer.audio.player.internal
 
 import dev.stashy.kmplayer.audio.core.data.AudioMimeType
 import dev.stashy.kmplayer.audio.core.data.peekMimeType
+import dev.stashy.kmplayer.audio.core.stream.BufferingAudioStream
+import dev.stashy.kmplayer.audio.core.stream.bufferedStream
 import dev.stashy.kmplayer.audio.core.track.AudioTrack
 import dev.stashy.kmplayer.audio.core.track.BufferedAudioTrack
 import dev.stashy.kmplayer.audio.core.track.SegmentedAudioTrack
 import dev.stashy.kmplayer.audio.core.track.StreamingAudioTrack
 import dev.stashy.kmplayer.audio.player.UnsupportedAudioFormatException
+import dev.stashy.kmplayer.audio.player.config.AudioPlayerConfig
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +23,6 @@ import javax.sound.sampled.FloatControl
 import javax.sound.sampled.SourceDataLine
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.log10
-import kotlin.math.min
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -28,10 +30,14 @@ import kotlin.time.Duration.Companion.seconds
 /** How often the writer checks a paused line before continuing. */
 private val WRITER_PAUSE_POLL = 5.milliseconds
 
+/** Size of the sound line buffer; the buffered-ahead amount is managed by the [BufferingAudioStream]. */
+internal const val LINE_BUFFER_BYTES = 512 * 1024
+
 /**
  * @param lineFactory creates and opens a [SourceDataLine] for [AudioFormat] with the given buffer size.
  */
 internal class JvmAudioEngine(
+    private val config: AudioPlayerConfig = AudioPlayerConfig(),
     private val lineFactory: (AudioFormat, Int) -> SourceDataLine = { format, bufferSize ->
         AudioSystem.getSourceDataLine(format).apply { open(format, bufferSize) }
     },
@@ -63,6 +69,7 @@ internal class JvmAudioEngine(
     private var decoder: PcmDecoder? = null
     private var line: SourceDataLine? = null
     private var writerJob: Job? = null
+    private var bufferingStream: BufferingAudioStream? = null
     private var softwareGain = false
     private var bytesWritten = 0L
 
@@ -89,7 +96,17 @@ internal class JvmAudioEngine(
                     ByteArrayInputStream(file.bytes, from, file.bytes.size - from)
                 }
 
-                is StreamingAudioTrack -> { offset -> file.openStream(offset).asInputStream() }
+                is StreamingAudioTrack -> {
+                    val stream = file.bufferedStream(
+                        scope,
+                        prefetch = config.buffering.whilePlaying,
+                    )
+                    bufferingStream = stream
+                    { offset ->
+                        stream.seekTo(offset)
+                        stream.asNonClosingInputStream()
+                    }
+                }
             }
 
             val probe = PushbackInputStream(open(0L), 16)
@@ -119,11 +136,7 @@ internal class JvmAudioEngine(
                 else -> throw UnsupportedAudioFormatException(mime)
             }
 
-            val bufferBytes = min(
-                (newDecoder.format.frameRate * newDecoder.format.frameSize / 5).toInt(),
-                1 shl 20,
-            ).coerceAtLeast(4096)
-            val newLine = lineFactory(newDecoder.format, bufferBytes)
+            val newLine = lineFactory(newDecoder.format, LINE_BUFFER_BYTES)
             applyGain(newLine, volume)
 
             decoder = newDecoder
@@ -140,6 +153,7 @@ internal class JvmAudioEngine(
         val currentLine = line ?: return@withLock
         val writerActive = writerJob?.isActive == true
         paused = false
+        bufferingStream?.prefetchAhead = config.buffering.whilePlaying
         currentLine.start()
         if (!writerActive) startWriterLocked()
         state.value = EngineState.Playing
@@ -147,6 +161,7 @@ internal class JvmAudioEngine(
 
     override suspend fun pause() = mutex.withLock {
         paused = true
+        bufferingStream?.prefetchAhead = config.buffering.whilePaused
         line?.stop()
         if (decoder != null) state.value = EngineState.Paused
     }
@@ -157,6 +172,7 @@ internal class JvmAudioEngine(
         line?.flush()
         stopWriterAndJoin()
         paused = false
+        bufferingStream?.prefetchAhead = config.buffering.whilePlaying
         bytesWritten = 0L
         position.value = Duration.ZERO
         state.value = EngineState.Idle
@@ -262,8 +278,10 @@ internal class JvmAudioEngine(
         writerJob = null
         val _ = runCatching { line?.close() }
         val _ = runCatching { decoder?.close() }
+        bufferingStream?.close()
         line = null
         decoder = null
+        bufferingStream = null
         state.value = EngineState.Idle
     }
 
@@ -296,4 +314,4 @@ internal class JvmAudioEngine(
         (duration.inWholeMilliseconds * format.frameSize * format.frameRate / 1000).toLong()
 }
 
-internal actual fun createAudioEngine(): AudioEngine = JvmAudioEngine()
+internal actual fun createAudioEngine(config: AudioPlayerConfig): AudioEngine = JvmAudioEngine(config = config)

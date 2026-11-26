@@ -28,6 +28,11 @@ kotlin {
     }
 
     sourceSets {
+        commonMain.dependencies {
+            implementation(kotlinLibs.coroutines.core)
+            implementation(kotlinLibs.atomicfu)
+        }
+
         commonTest.dependencies {
             implementation(kotlinLibs.test)
             implementation(kotlinLibs.coroutines.test)

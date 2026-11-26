@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.ExperimentalWasmDsl
+import plugins.mergeResources.MergeResourcesExtension
 
 plugins {
     alias(kotlinLibs.plugins.multiplatform)
@@ -9,10 +10,19 @@ plugins {
     id("multiplatform.target.js.browser")
     id("multiplatform.target.androidLibrary")
 
+    id("plugins.mergeResources")
+
     alias(libs.plugins.mavenPublish)
     id("plugins.publish.github")
     alias(libs.plugins.dokka)
     id("plugins.dokka")
+}
+
+val testResources = extensions.getByType<MergeResourcesExtension>()("audioPlayerTestResources") {
+    destinationDir.set(layout.buildDirectory.dir("testResources"))
+    from(rootProject.layout.projectDirectory.dir("samples/data/files/cyberworld-2")) {
+        into.set("cyberworld-2")
+    }
 }
 
 kotlin {
@@ -41,6 +51,18 @@ kotlin {
         commonTest.dependencies {
             implementation(kotlinLibs.test)
             implementation(kotlinLibs.coroutines.test)
+        }
+
+        jsTest {
+            resources.srcDir(testResources.flatMap { it.destinationDir })
+        }
+
+        wasmJsTest {
+            resources.srcDir(testResources.flatMap { it.destinationDir })
+
+            dependencies {
+                implementation(projects.modules.audioLoaderKtor)
+            }
         }
 
         webMain.dependencies {

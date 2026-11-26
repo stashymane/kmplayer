@@ -7,8 +7,10 @@ import dev.stashy.kmplayer.audio.core.stream.ByteArrayAudioStream
 import dev.stashy.kmplayer.audio.core.track.BufferedAudioTrack
 import dev.stashy.kmplayer.audio.core.track.SegmentedAudioTrack
 import dev.stashy.kmplayer.audio.core.track.StreamingAudioTrack
+import dev.stashy.kmplayer.audio.player.config.AudioPlayerConfig
 import dev.stashy.kmplayer.audio.player.internal.EngineState
 import dev.stashy.kmplayer.audio.player.internal.JvmAudioEngine
+import dev.stashy.kmplayer.audio.player.internal.LINE_BUFFER_BYTES
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -22,6 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -30,12 +33,28 @@ import kotlin.time.Duration.Companion.seconds
  * in memory, so no audio device is needed and the written bytes can be asserted on.
  */
 class JvmAudioEngineTest {
-    private fun engineWith(line: SourceDataLine): JvmAudioEngine = JvmAudioEngine(
+    private fun engineWith(
+        line: SourceDataLine,
+        config: AudioPlayerConfig = AudioPlayerConfig(),
+    ): JvmAudioEngine = JvmAudioEngine(
+        config = config,
         lineFactory = { format: AudioFormat, bufferSize: Int ->
             line.open(format, bufferSize)
             line
         }
     )
+
+    private fun bufferSizeCapturingEngine(config: AudioPlayerConfig): Pair<JvmAudioEngine, () -> Int> {
+        var captured = -1
+        val engine = JvmAudioEngine(
+            config = config,
+            lineFactory = { format: AudioFormat, bufferSize: Int ->
+                captured = bufferSize
+                FakeSourceDataLine().apply { open(format, bufferSize) }
+            },
+        )
+        return engine to { captured }
+    }
 
     private fun wavFile(durationMs: Int = 200, sampleRate: Int = 8000) =
         BufferedAudioTrack(synthesizeWav(sampleRate = sampleRate, durationMs = durationMs))
@@ -169,6 +188,20 @@ class JvmAudioEngineTest {
 
         assertEquals(1, opened.last())
         assertTrue(engine.position.value > 1.seconds)
+        engine.release()
+    }
+
+    @Test
+    fun lineBufferHasAFixedSize() = runBlocking {
+        val config = AudioPlayerConfig().apply {
+            buffering {
+                whilePlaying = 2.seconds
+                whilePaused = 3.seconds
+            }
+        }
+        val (engine, captured) = bufferSizeCapturingEngine(config)
+        engine.load(wavFile(durationMs = 200, sampleRate = 8000))
+        assertEquals(LINE_BUFFER_BYTES, captured())
         engine.release()
     }
 

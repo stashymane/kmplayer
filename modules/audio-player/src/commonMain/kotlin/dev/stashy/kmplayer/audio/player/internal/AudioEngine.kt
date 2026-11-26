@@ -2,6 +2,7 @@ package dev.stashy.kmplayer.audio.player.internal
 
 import dev.stashy.kmplayer.audio.core.track.AudioTrack
 import dev.stashy.kmplayer.audio.player.AudioPlayerState
+import dev.stashy.kmplayer.audio.player.config.AudioPlayerConfig
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.time.Duration
 
@@ -36,4 +37,4 @@ internal interface AudioEngine : AudioPlayerState {
     fun release()
 }
 
-internal expect fun createAudioEngine(): AudioEngine
+internal expect fun createAudioEngine(config: AudioPlayerConfig): AudioEngine

@@ -24,11 +24,13 @@ import kotlin.time.Duration
 class PlayerViewModel(
     createLoader: () -> AudioLoader,
 ) : ViewModel() {
-    val player: AudioPlayer = AudioPlayer(viewModelScope)
+    val player: AudioPlayer = AudioPlayer(viewModelScope) {
+        buffering { tracksAhead = 1 }
+    }
     private val loader: AudioLoader = createLoader()
     val playlist: AudioPlaylist = AudioPlaylist()
 
-    private val queue = playlist.asQueue(player, loader, preloadAhead = 1)
+    private val queue = playlist.asQueue(player, loader)
 
     val state: StateFlow<PlayerState> = player.state
     val position: StateFlow<Duration> = player.position
